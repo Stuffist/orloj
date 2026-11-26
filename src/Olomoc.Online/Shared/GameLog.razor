@@ -2,6 +2,7 @@
    translated here ("online.log.*" key and arguments). *@
 @inject LocalizationService L
 @inject TableAssets Files
+@inject CatalogService Catalog
 
 <details class="panel online-log" open="@Open">
     <summary>@L.Ui("online.log.title")</summary>
@@ -28,6 +29,19 @@
         ? L.Ui($"online.table.terrain.{t.Type}") + (t.Number is { } n ? $" {n}" : "")
         : id ?? "";
 
+    private string CogName(string id) => Catalog.CogById(id) is { } c ? L.CogName(c).Text : id;
+
+    private string Arg(string a) => a.StartsWith("cog:", StringComparison.Ordinal) ? CogName(a[4..]) : a;
+
+    // A planned card (solo: the System's card played).
+    private string Card(string? card) => card?.Split(':', 2) switch
+    {
+        ["act", var cog] => CogName(cog),
+        ["min", var id] => CardDecks.Ministry(id)?.Name ?? id,
+        ["prop", var n] => L.Ui("online.offblock.propaganda", n),
+        _ => L.Ui("solo.card.none"),
+    };
+
     private string Text(OnlineLogEntry e)
     {
         var args = e.Args ?? Array.Empty<string>();
@@ -40,7 +54,10 @@
             "decks" => new object[] { Who(e.Seat), Deck("artifact", args.ElementAtOrDefault(0)), Deck("ministry", args.ElementAtOrDefault(1)) },
             "phaseRevealed" => new object[] { Who(e.Seat), args.ElementAtOrDefault(0) ?? "" },
             "dice" or "diceReroll" => new object[] { Who(e.Seat), L.Ui($"online.dice.{args.ElementAtOrDefault(0)}") }.Concat(args.Skip(1)).ToArray(),
-            _ => new object[] { Who(e.Seat) }.Concat(args).ToArray(),
+            "soloPlays" => new object[] { Who(e.Seat), args.ElementAtOrDefault(0) ?? "", Card(args.ElementAtOrDefault(1)) },
+            "soloStart" => new object[] { Who(e.Seat), L.Ui($"solo.hostility.{(Olomoc.Solo.Hostility)int.Parse(args.ElementAtOrDefault(0) ?? "1")}") },
+            // Solo lines: a cog as "cog:{id}", shown by its name.
+            _ => new object[] { Who(e.Seat) }.Concat(args.Select(Arg)).ToArray(),
         };
         return L.Ui($"online.log.{e.Key}", values);
     }

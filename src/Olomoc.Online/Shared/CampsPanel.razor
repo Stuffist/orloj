@@ -30,10 +30,11 @@
     <div class="online-camps">
         @foreach (var i in Order)
         {
-            var other = View.Me is { } me && me != i;
-            if (other && !_otherShown || SessionOf(i) is not { } session) continue;
-            <CampPanel Seat="View.Seats[i]" Session="session" Editable="@(View.Me == i && View.Step == OnlineStep.Cycle)"
-                       IsFirst="@(View.First == i)" OnChanged="Side.ChangedAsync" />
+            var seat = i;
+            var other = View.Me is { } me && me != seat;
+            if (other && !_otherShown || SessionOf(seat) is not { } session) continue;
+            <CampPanel Seat="View.Seats[seat]" Session="session" Editable="@((View.Me == seat || other && OtherChanged is not null) && View.Step == OnlineStep.Cycle)"
+                       IsFirst="@(View.First == seat)" OnChanged="@(note => ChangedAsync(seat, note))" />
         }
     </div>
 </section>
@@ -43,6 +44,12 @@
     [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
     /// <summary>More buttons in the header (detach, bring back).</summary>
     [Parameter] public RenderFragment? HeadContent { get; set; }
+    /// <summary>The other side editable too (solo: the player tracks the System's sheet): its new state, the report.</summary>
+    [Parameter] public Func<GameState, string?, Task>? OtherChanged { get; set; }
+
+    // The other side being edited (solo), taken back when its revision changes.
+    private GameSession? _other;
+    private int _otherRevision = -1;
 
     private bool _otherShown = true;
 
@@ -51,8 +58,21 @@
     // Their side first, then the other; spectator: in seat order.
     private IEnumerable<int> Order => View.Me is { } me ? [me, 1 - me] : [0, 1];
 
-    private GameSession? SessionOf(int seat) =>
-        seat == View.Me ? Side.Session : View.Seats[seat].State is { } s ? new GameSession(s) : null;
+    private GameSession? SessionOf(int seat)
+    {
+        if (seat == View.Me) return Side.Session;
+        if (View.Seats[seat].State is not { } state) return null;
+        if (OtherChanged is null) return new GameSession(state);
+        if (_other is null || _otherRevision != View.Seats[seat].StateRevision)
+        {
+            _other = new GameSession(GameSession.FromJson(GameSession.ToJson(state))!);
+            _otherRevision = View.Seats[seat].StateRevision;
+        }
+        return _other;
+    }
+
+    private Task ChangedAsync(int seat, string? note) =>
+        seat == View.Me ? Side.ChangedAsync(note) : _other is not null && OtherChanged is not null ? OtherChanged(_other.State, note) : Task.CompletedTask;
 
     private void OnSideChanged() => InvokeAsync(StateHasChanged);
 

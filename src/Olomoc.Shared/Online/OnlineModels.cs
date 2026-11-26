@@ -45,6 +45,8 @@ public sealed class OnlineGame : IStoredDocument
     public Dictionary<string, OnlineDiceRoll>? Dice { get; set; }
     /// <summary>Result confirmed at the end of the game.</summary>
     public OnlineGameResult? Result { get; set; }
+    /// <summary>A solo game against the System, played on the device (null: a game between two players).</summary>
+    public Olomoc.Solo.SoloGame? Solo { get; set; }
     public List<OnlineLogEntry> Log { get; set; } = new();
 }
 

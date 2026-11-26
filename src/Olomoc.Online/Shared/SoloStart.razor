@@ -1,0 +1,26 @@
+@* "Play solo", on the Play page when no game is in progress: a game against the System, on the device
+   (its own page; the one in progress, if any, is resumed there). *@
+@implements IDisposable
+@inject LocalizationService L
+@inject SoloChannel Solo
+
+<section class="panel solo-start">
+    <h2>@L.Ui("solo.start.title")</h2>
+    <p class="hint">@L.Ui("solo.start.help")</p>
+    <a class="btn primary" href="online/solo">@L.Ui(_resume ? "solo.start.resume" : "solo.start.go")</a>
+</section>
+
+@code {
+    private bool _resume;
+
+    protected override async Task OnInitializedAsync()
+    {
+        L.Changed += OnLanguageChanged;
+        await Solo.EnsureLoadedAsync();
+        _resume = Solo.Game is not null;
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => L.Changed -= OnLanguageChanged;
+}

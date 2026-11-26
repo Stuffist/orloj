@@ -114,9 +114,18 @@ public static class AgendaSetups
         if (table.Pieces.Count + variant.Elements.Count > TableRules.MaxPieces) return Problem.Of("onlineTableFull", TableRules.MaxPieces.ToString());
         if (variant.Elements.Any(e => e.Piece == PieceKind.Terrain ? manifest?.TerrainOf(e.Ref) is null : manifest?.Marker(e.Ref) is null))
             return Problem.Of("onlineTablePiece");
+        Put(g, variant.Elements);
+        OnlineRules.Log(g, seat, now, "agendaPlaced", setup.Id, variant.Id);
+        return null;
+    }
+
+    /// <summary>Elements put on the table as they are (checked by the caller; the solo mode's own setups).</summary>
+    public static void Put(OnlineGame g, IEnumerable<AgendaElement> elements)
+    {
+        var table = g.Table ??= TableRules.Create(g);
         // Player 1 and 2: the seats, by the initiative (P1: g.First).
         int? SeatOf(int? owner) => owner is { } o && g.First is { } first ? (o == 0 ? first : 1 - first) : null;
-        foreach (var e in variant.Elements)
+        foreach (var e in elements)
         {
             var (x, y) = OnMat(e);
             table.Pieces.Add(new TablePiece
@@ -125,7 +134,5 @@ public static class AgendaSetups
                 Label = e.Piece == PieceKind.Marker ? e.Kind : null, Number = e.Number, Claims = SeatOf(e.Owner) is { } s ? [s] : [],
             });
         }
-        OnlineRules.Log(g, seat, now, "agendaPlaced", setup.Id, variant.Id);
-        return null;
     }
 }

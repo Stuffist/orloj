@@ -8,10 +8,23 @@ namespace Olomoc.Online.Services;
 /// The player's side of an online game, tracked on this device (one per app instance: the game
 /// page and each detached window have theirs, on their own connection). Each change goes to the
 /// server from the last revision received, in order; if the server refuses it (outdated…), its view
-/// is taken back. Used by the game page, the detached sides panel and the table (Fiel, VP).
+/// is taken back. Used by the game page, the detached sides panel and the table (Fiel, VP). Its channel:
+/// the server's hub, or the device's for a solo game (<see cref="Use"/>).
 /// </summary>
-public sealed class MySide(OnlineConnection hub)
+public sealed class MySide(OnlineConnection online)
 {
+    private IGameChannel hub = online;
+
+    /// <summary>The channel of the page (null: the server's hub); the side is forgotten until its next view.</summary>
+    public void Use(IGameChannel? channel)
+    {
+        var next = channel ?? online;
+        if (ReferenceEquals(next, hub)) return;
+        hub = next;
+        Session = null;
+        _basedOn = 0;
+    }
+
     /// <summary>The player's side (null: a spectator, or the game has not started).</summary>
     public GameSession? Session { get; private set; }
 

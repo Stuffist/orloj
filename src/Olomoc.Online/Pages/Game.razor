@@ -157,6 +157,7 @@ else
         }
         _entry = Games.Get(Code);
 
+        Side.Use(Hub);                    // the server's channel (not the solo game's, if it was open before)
         Hub.Changed += OnServerChanged;
         Hub.StatusChanged += OnStatusChanged;
         var joined = await Hub.JoinAsync(Code, _entry?.Token);
