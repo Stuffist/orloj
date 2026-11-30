@@ -96,7 +96,7 @@
                                     if (CardDecks.Artifact(id) is not { } artifact) continue;
                                     var cid = id;
                                     <figure class="offblock-card planned" title="@CardDecks.Title(artifact)">
-                                        <img src="@Src(CardDecks.Image(artifact.Id))" alt="" loading="lazy" draggable="false" />
+                                        <img class="card-zoom" src="@Src(CardDecks.Image(artifact.Id))" alt="" loading="lazy" draggable="false" />
                                         <figcaption>@L.Ui("online.offblock.indra") · @artifact.Name</figcaption>
                                         @if (CanAct)
                                         {
@@ -321,7 +321,7 @@
         <figure class="offblock-card planned @(parts is ["act", var escorted] && Catalog.CogById(escorted)?.Scenario == true ? "escort" : null)" title="@CardTitle(card)">
             @if (image is not null && !_missing.Contains(image))
             {
-                <img src="@Src(image)" alt="" loading="lazy" draggable="false" @onerror="() => _missing.Add(image)" />
+                <img class="card-zoom" src="@Src(image)" alt="" loading="lazy" draggable="false" @onerror="() => _missing.Add(image)" />
             }
             <figcaption>@CardName(card)</figcaption>
         </figure>
@@ -340,7 +340,7 @@
         if (CardDecks.Ministry(id) is not { } card) return;
         var title = $"{MinistryName(card)}{(spent ? $" · {L.Ui("online.offblock.spent")}" : "")} — {CardDecks.Text(card)}";
         <figure class="offblock-card ministry @(spent ? "spent" : null)" title="@title">
-            <img src="@Src(CardDecks.Image(card.Id))" alt="@card.Name" loading="lazy" />
+            <img class="card-zoom" src="@Src(CardDecks.Image(card.Id))" alt="@card.Name" loading="lazy" />
         </figure>
     };
 

@@ -93,3 +93,56 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("controllerchange", sendLoaded);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") sendLoaded(); });
 }
+
+// Cards bigger when hovered (img.card-zoom): one enlarged copy, fixed beside the card and kept on
+// screen, in the full-screen element when there is one (outside it, nothing shows). Fixed, it is
+// not clipped by a scrolling column as a scaled image would be. Mouse only (a tap acts on the card).
+(() => {
+    const width = 23.4;                     // rem: the hostiles' profiles at a readable size
+    const margin = 8;                       // px from the edges of the screen and from the card
+    let zoom = null, shown = null;
+    // The shown card changing image (a hostile turned over by a click): the enlarged copy follows.
+    const follow = new MutationObserver(() => { if (shown) show(shown); });
+
+    const hide = () => { if (zoom) zoom.style.display = "none"; shown = null; follow.disconnect(); };
+    const place = card => {
+        if (!zoom.naturalWidth) return;
+        const r = card.getBoundingClientRect();
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const ratio = zoom.naturalHeight / zoom.naturalWidth;
+        const w = Math.min(width * rem, innerWidth - 2 * margin, (innerHeight - 2 * margin) / ratio);
+        const h = w * ratio;
+        // Beside the card on its right, else on its left, else over it; its top at the card's top.
+        let x = r.right + margin;
+        if (x + w > innerWidth - margin) x = r.left - margin - w;
+        if (x < margin) x = Math.min(Math.max(r.left, margin), innerWidth - margin - w);
+        const y = Math.min(Math.max(r.top, margin), innerHeight - margin - h);
+        Object.assign(zoom.style, { width: `${w}px`, left: `${x}px`, top: `${y}px`, display: "block" });
+    };
+    const show = card => {
+        if (!zoom) {
+            zoom = Object.assign(document.createElement("img"), { className: "card-zoom-view", alt: "" });
+            zoom.setAttribute("aria-hidden", "true");
+            zoom.addEventListener("load", () => { if (shown) place(shown); });
+        }
+        const host = document.fullscreenElement || document.body;
+        if (zoom.parentNode !== host) host.appendChild(zoom);
+        const other = shown !== card;
+        if (other) { follow.disconnect(); follow.observe(card, { attributes: true, attributeFilter: ["src"] }); }
+        shown = card;
+        if (zoom.src === card.src) { place(card); return; }
+        if (other) zoom.style.display = "none";      // the same card: its old side until the new one is loaded
+        zoom.src = card.src;
+    };
+
+    document.addEventListener("pointerover", e => {
+        if (e.pointerType !== "mouse") return;
+        const card = e.target.closest?.("img.card-zoom");
+        if (card) show(card); else if (shown) hide();
+    });
+    // A drag or a scroll moves the card: hidden until hovered again. Not a click on a card that is a
+    // button (a hostile, turned over): it stays, with the new side.
+    document.addEventListener("pointerdown", e => { if (!e.target.closest?.("button img.card-zoom")) hide(); }, true);
+    document.addEventListener("scroll", hide, true);
+    document.addEventListener("fullscreenchange", hide);
+})();
