@@ -134,6 +134,16 @@
         }
       ]
     },
+    "1R26": {
+      "name": "Adel Varadi",
+      "title": "“Timéa”",
+      "abilities": [
+        {
+          "name": "Exceptional Leader",
+          "gameEffect": "Adel Varadi may coordinate a cog whose activation card has not been revealed."
+        }
+      ]
+    },
     "1R29": {
       "name": "Corporal Vlach",
       "title": "Survivor of the 44th Watch",
@@ -211,6 +221,16 @@
         {
           "name": "One Shot, One Kill",
           "gameEffect": "When Oskar Borgo makes a ranged attack, if his activation card has already been revealed, he may gain a +X bonus to his {ranged} stat, where X is the slot number occupied by his activation card in your planning row."
+        }
+      ]
+    },
+    "2R25": {
+      "name": "Rehor Marton",
+      "title": "“Sonar”",
+      "abilities": [
+        {
+          "name": "Seducer",
+          "gameEffect": "Target an enemy cog engaged by Rehor Marton.\nPush it."
         }
       ]
     },
@@ -301,6 +321,16 @@
         {
           "name": "Provocation",
           "gameEffect": "Sergo Dragomir gains a +2 bonus to his {melee} stat when making a melee attack against an enemy cog whose activation card has not been revealed."
+        }
+      ]
+    },
+    "3R24": {
+      "name": "Jiri Peska",
+      "title": "“Vent d'Ouest”",
+      "abilities": [
+        {
+          "name": "Opportunist",
+          "gameEffect": "Immediately after a hunt token is assigned to the PoliSec, Jiri Peska may perform a free generic ability."
         }
       ]
     },

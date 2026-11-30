@@ -28,8 +28,10 @@ public class CardSheetTests
     public async Task Every_card_faction_and_Ministry_has_its_image()
     {
         var d = await AppData.GetAsync();
+        // In French and in each language with its own images (img/cards/en/…).
         var cards = d.Catalog.Catalog.Cogs.Select(c => c.Id).Concat(d.Catalog.Catalog.Equipment.Select(e => e.Id))
-            .Select(id => Path.Combine(AppData.WwwRoot, "img", "cards", id + ".jpg"));
+            .SelectMany(id => new string?[] { null }.Concat(CardSheet.ImageLanguages).Select(language => CardSheet.ImagePath(id, language)))
+            .Select(p => Path.Combine(AppData.WwwRoot, p[Assets.Base.Length..]));
         var emblems = d.Catalog.AllFactions.Select(f => Emblem.FactionPath(f.Code))
             .Concat(d.Catalog.Catalog.Ministries.Select(m => Emblem.MinistryPath(m.Code)))
             .Select(p => Path.Combine(AppData.WwwRoot, p[Assets.Base.Length..]));

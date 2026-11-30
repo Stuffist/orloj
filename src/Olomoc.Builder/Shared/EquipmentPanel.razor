@@ -107,7 +107,7 @@
 @if (_shown is { } shown)
 {
     <Sheet Title="@L.EquipmentName(shown).Text" OnClose="() => _shown = null">
-        <img class="card-full" src="@CardSheet.ImagePath(shown.Id)" alt="@L.EquipmentName(shown).Text" />
+        <img class="card-full" src="@CardSheet.ImagePath(shown.Id, L.Current)" alt="@L.EquipmentName(shown).Text" />
         <p class="cog-min emblem-name"><Emblem Ministry="@shown.Ministry" Faction="@shown.Faction" />@L.EquipmentAffiliation(shown)</p>
     </Sheet>
 }

@@ -40,15 +40,19 @@ public class OnlineDecksTests
             Assert.All(cards, id => Assert.False(string.IsNullOrWhiteSpace(CardDecks.Text(CardDecks.Artifact(id)!)), id));
         }
         Assert.Equal(2, CardDecks.Artifact("rogue-2")!.Priority);
-        // Every image named exists, with its big copy (imported by tools/CardImport): the cards, the
-        // activation card of each cog of the catalog, the propaganda cards (« Sur nos vies » too).
-        var images = CardDecks.Ministries.Select(m => CardDecks.Image(m.Id))
-            .Concat(CardDecks.Artifacts.Where(a => a.Source is not null).Select(a => CardDecks.Image(a.Id)))
-            .Concat(CardDecks.Hostiles.SelectMany(h => new[] { CardDecks.Front(h), CardDecks.Back(h) }))
+        // Every image named exists, with its big copy (imported by tools/CardImport), in French and in
+        // each language with its own images: the cards, the propaganda cards (« Sur nos vies » too);
+        // the activation card of each cog of the catalog (the same in every language).
+        var images = new string?[] { null }.Concat(CardSheet.ImageLanguages).SelectMany(language =>
+                CardDecks.Ministries.Select(m => CardDecks.Image(m.Id, language))
+                .Concat(CardDecks.Artifacts.Where(a => a.Source is not null).Select(a => CardDecks.Image(a.Id, language)))
+                .Concat(CardDecks.Hostiles.SelectMany(h => new[] { CardDecks.Front(h, language), CardDecks.Back(h, language) }))
+                .Concat(Enumerable.Range(1, CardDecks.PropagandaImages).Select(n => CardDecks.Propaganda(n, language)))
+                .Append(CardDecks.PropagandaImage(CardDecks.SurNosVies, language)))
             .Concat((await AppData.GetAsync()).Catalog.Catalog.Cogs.Select(c => CardDecks.Activation(c.Id)))
-            .Concat(Enumerable.Range(1, CardDecks.PropagandaImages).Select(CardDecks.Propaganda))
-            .Append(CardDecks.PropagandaImage(CardDecks.SurNosVies))
             .ToList();
+        Assert.Contains(CardDecks.Image("communion", "en"), images);
+        Assert.Equal(CardDecks.Image("communion"), CardDecks.Image("communion", "de"));          // no images of its own: the French ones
         Assert.All(images.Concat(images.Select(CardDecks.Zoom)), image => Assert.True(File.Exists(Path.Combine(AppData.WwwRoot, image)), image));
     }
 

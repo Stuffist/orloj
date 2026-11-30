@@ -99,7 +99,7 @@
                                     if (CardDecks.Artifact(id) is not { } artifact) continue;
                                     var cid = id;
                                     <figure class="offblock-card planned" title="@CardDecks.Title(artifact)">
-                                        <img class="card-zoom" src="@Src(CardDecks.Image(artifact.Id))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(artifact.Id)))" alt="" loading="lazy" draggable="false" />
+                                        <img class="card-zoom" src="@Src(CardDecks.Image(artifact.Id, L.Current))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(artifact.Id, L.Current)))" alt="" loading="lazy" draggable="false" />
                                         <figcaption>@L.Ui("online.offblock.indra") · @artifact.Name</figcaption>
                                         @if (CanAct)
                                         {
@@ -389,8 +389,8 @@
         var image = parts switch
         {
             ["act", var cog] => CardDecks.Activation(cog),
-            ["min", var id] => CardDecks.Image(id),
-            ["prop", var n] => CardDecks.PropagandaImage(n),
+            ["min", var id] => CardDecks.Image(id, L.Current),
+            ["prop", var n] => CardDecks.PropagandaImage(n, L.Current),
             _ => null,
         };
         <figure class="offblock-card planned @(parts is ["act", var escorted] && Catalog.CogById(escorted)?.Scenario == true ? "escort" : null)" title="@CardTitle(card)">
@@ -415,7 +415,7 @@
         if (CardDecks.Ministry(id) is not { } card) return;
         var title = $"{MinistryName(card)}{(spent ? $" · {L.Ui("online.offblock.spent")}" : "")} — {CardDecks.Text(card)}";
         <figure class="offblock-card ministry @(spent ? "spent" : null)" title="@title">
-            <img class="card-zoom" src="@Src(CardDecks.Image(card.Id))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(card.Id)))" alt="@card.Name" loading="lazy" />
+            <img class="card-zoom" src="@Src(CardDecks.Image(card.Id, L.Current))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(card.Id, L.Current)))" alt="@card.Name" loading="lazy" />
         </figure>
     };
 

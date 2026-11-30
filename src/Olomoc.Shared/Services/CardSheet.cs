@@ -18,8 +18,17 @@ public static class CardSheet
     public static double LeftMm => (PageWidthMm - (3 * CardWidthMm + 2 * ColumnGapMm)) / 2;
     public static double TopMm => (PageHeightMm - (2 * CardHeightMm + RowGapMm)) / 2;
 
-    /// <summary>Image of a card (cog or equipment/boon), from its id.</summary>
-    public static string ImagePath(string id) => $"{Assets.Base}img/cards/{id}.jpg";
+    /// <summary>
+    /// Languages with their own card images (tools/CardImport: img/cards/{language}/, img/offblock/{language}/,
+    /// every card there, the French one where the language has none); the others: the French images.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ImageLanguages = new HashSet<string> { "en" };
+
+    /// <summary>Folder of a language's card images under img/cards/ or img/offblock/: "" (French), "en/"…</summary>
+    public static string ImageFolder(string? language) => language is not null && ImageLanguages.Contains(language) ? $"{language}/" : "";
+
+    /// <summary>Image of a card (cog or equipment/boon), from its id, in the language shown.</summary>
+    public static string ImagePath(string id, string? language = null) => $"{Assets.Base}img/cards/{ImageFolder(language)}{id}.jpg";
 
     /// <summary>Position of a card: column (3 − rank), row (0 cog, 1 equipment), position in mm.</summary>
     public sealed record Cell(int Column, int Row, double XMm, double YMm, string Id);

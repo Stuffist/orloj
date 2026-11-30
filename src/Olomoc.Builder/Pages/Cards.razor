@@ -45,7 +45,7 @@ else
                     var cell = cells.FirstOrDefault(c => c.Column == column && c.Row == row);
                     if (cell is not null)
                     {
-                        <img class="card-sheet-card" src="@CardSheet.ImagePath(cell.Id)" alt="@CardName(cell)" style="@CardSheet.Style(cell)" />
+                        <img class="card-sheet-card" src="@CardSheet.ImagePath(cell.Id, L.Current)" alt="@CardName(cell)" style="@CardSheet.Style(cell)" />
                     }
                     else
                     {
@@ -93,7 +93,7 @@ else
             var cards = CardSheet.Cells(_cogs, _equipment).Select(c => new
             {
                 x = c.XMm, y = c.YMm, w = CardSheet.CardWidthMm, h = CardSheet.CardHeightMm,
-                src = CardSheet.ImagePath(c.Id),
+                src = CardSheet.ImagePath(c.Id, L.Current),
             });
             await JS.InvokeVoidAsync("olomoc.renderCards", CabalExporter.FileName(Name, "png"),
                 CardSheet.PageWidthMm, CardSheet.PageHeightMm, PngDpi, cards);
