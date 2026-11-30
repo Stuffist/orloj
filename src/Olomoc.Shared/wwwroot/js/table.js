@@ -1,14 +1,16 @@
 // Table of an online game (TablePanel): an SVG in millimetres. The browser handles the gestures
 // alone (smooth), .NET only hears of their result:
 // - drag a movable piece ([data-piece][data-movable]): it follows the pointer, then
-//   Dropped(id, x, y, rotation); a press without moving: Selected(id);
+//   Dropped(id, x, y, rotation); a press without moving: Selected(id). Held, one without a round base
+//   (terrain, template) turns with the wheel: 5° a notch (Shift: 15°), dropped turned even unmoved;
 // - movement templates ([data-capsule]: a capsule of length × width): drag the handle of the selected
 //   one ([data-handle], front or back, in a [data-handles-for] group above the bases) to rotate it. A magnetic template ([data-magnet]) dropped near a base
 //   ([data-radius]) comes to touch it; a base dropped near a magnetic template comes to touch it;
 //   shown while dragging;
 // - press on the board: Clicked(x, y) (placing a piece, deselecting); with the ruler, the distance
 //   from the press to the pointer is drawn until the next press;
-// - drag on the board (no ruler): pan; wheel or zoom(): zoom. The viewBox belongs to this script;
+// - drag on the board (no ruler): pan; Ctrl+wheel (a touchpad's pinch too) or zoom(): zoom; the wheel
+//   alone scrolls the page (not during a gesture). The viewBox belongs to this script;
 // - keys 0 to 9 (top row): AuraKey(n), the ranges of the selected piece; Ctrl+C/X/V, Delete,
 //   arrows (Ctrl: turn): Key(name, ctrl, shift).
 window.olomocTable = {
@@ -39,6 +41,7 @@ window.olomocTable = {
             if (e.button !== undefined && e.button !== 0) return;
             if (e.target.closest("[data-control]")) return;       // a control on a piece: its own click
             const p = point(e);
+            t.notches = 0;                                      // the wheel's steps, counted again for each piece held
             const handle = !t.ruler && e.target.closest("[data-handle]");
             const handles = handle && handle.closest("[data-handles-for]");
             const turned = handles && svg.querySelector(`[data-piece="${handles.getAttribute("data-handles-for")}"]`);
@@ -55,7 +58,7 @@ window.olomocTable = {
             if (piece && !t.ruler) {
                 const movable = piece.hasAttribute("data-movable");
                 const [x, y] = T._at(piece);
-                t.drag = { piece, id: +piece.getAttribute("data-piece"), dx: x - p.x, dy: y - p.y, x, y, moved: false, movable,
+                t.drag = { piece, id: +piece.getAttribute("data-piece"), dx: x - p.x, dy: y - p.y, x, y, px: x, py: y, moved: false, movable,
                     rotate: +(piece.getAttribute("data-rotate") || 0), start: { x: e.clientX, y: e.clientY } };
                 svg.setPointerCapture(e.pointerId);
                 e.preventDefault();
@@ -90,6 +93,7 @@ window.olomocTable = {
                 if (!d.moved || !d.movable) return;
                 const p = point(e);
                 let x = clamp(p.x + d.dx), y = clamp(p.y + d.dy);
+                d.px = x; d.py = y;                     // before the magnet: turned by the wheel, it snaps again
                 if (d.piece.hasAttribute("data-radius")) [x, y] = T._snapBase(t, d.piece, x, y, +d.piece.getAttribute("data-radius"));
                 else if (d.piece.hasAttribute("data-magnet")) [x, y] = T._snapTemplate(t, d.piece, x, y, d.rotate);
                 d.x = x; d.y = y;
@@ -114,7 +118,8 @@ window.olomocTable = {
             } else if (t.drag) {
                 const d = t.drag;
                 t.drag = null;
-                if (d.moved && d.movable) dotnet.invokeMethodAsync("Dropped", d.id, round(d.x), round(d.y), null);
+                if ((d.moved || d.turned) && d.movable)
+                    dotnet.invokeMethodAsync("Dropped", d.id, round(d.x), round(d.y), d.turned ? ((d.rotate % 360) + 360) % 360 : null);
                 else dotnet.invokeMethodAsync("Selected", d.id);
             } else if (t.measure) {
                 const m = t.measure;
@@ -131,9 +136,29 @@ window.olomocTable = {
                 if (!pan.moved) dotnet.invokeMethodAsync("Clicked", round(pan.p.x), round(pan.p.y));
             }
         };
+        // In px (a line: about 33 px, a notch: 100 px), Shift+wheel giving a horizontal one on some systems.
+        const delta = e => (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1);
+        t.notches = 0;
         t.wheel = e => {
-            e.preventDefault();
-            T._zoom(t, e.deltaY < 0 ? 0.85 : 1 / 0.85, point(e));
+            const d = t.drag;
+            if (d && d.movable && !d.piece.hasAttribute("data-radius")) {
+                // A held terrain or template: a step a notch (a touchpad: once its 100 px are reached).
+                e.preventDefault();
+                t.notches += delta(e) / 100;
+                const steps = Math.trunc(t.notches);
+                if (!steps) return;
+                t.notches -= steps;
+                d.rotate += steps * (e.shiftKey ? 15 : 5);
+                d.turned = true;
+                [d.x, d.y] = d.piece.hasAttribute("data-magnet") ? T._snapTemplate(t, d.piece, d.px, d.py, d.rotate) : [d.px, d.py];
+                d.piece.setAttribute("transform", `translate(${d.x} ${d.y}) rotate(${d.rotate})`);
+            } else if (e.ctrlKey || e.metaKey) {
+                // Zoom, rather than the page's: a notch about 15 %; a touchpad's pinch by its small steps.
+                e.preventDefault();
+                T._zoom(t, Math.exp(delta(e) * 0.0016), point(e));
+            } else if (t.drag || t.turn || t.pan || t.measure) {
+                e.preventDefault();                     // a gesture in progress: the page stays
+            }
         };
         svg.addEventListener("pointerdown", t.down);
         svg.addEventListener("pointermove", t.move);
