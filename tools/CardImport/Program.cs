@@ -2,21 +2,24 @@ using System.IO.Compression;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Olomoc.Online;
+using Olomoc.Services;
 using SkiaSharp;
 
 // Imports the cards from Occicat's HD card images for Vassal (a ZIP of JPEGs, 744 × 1051 px, in
-// folders: Profils, Equipements, Dons, ministeres, Artefacts, Activation, Propagande…; its EN/ folder
-// and its copies (bwaaaane/) left out, but for the French cards missing elsewhere, see French):
+// folders: Profils, Equipements, Dons, ministeres, Artefacts, Activation, Propagande…, the English
+// cards in EN/; its copies (bwaaaane/) left out, but for the French cards missing elsewhere), in
+// French and in each language of CardSheet.ImageLanguages (English):
 // - the cards beside the Block of an online game, each in two WebP files of
-//   src/Olomoc.Shared/wwwroot/img/offblock/ (emptied first): {name}.webp, small, shown in the page,
-//   and hd/{name}.webp, loaded only when the card is hovered (enlarged beside it, js/olomoc.js).
-//   Names: CardDecks (Source: the card's file in the ZIP), the activation card of each cog of the
-//   French catalog (R{number}.jpg; R13_23.jpg: both Robert Kadlec), the propaganda cards and the
-//   « Sur nos vies » one. The artefacts turned a quarter left: upright as in the module (the logo's
-//   place on the card gives where a hostile comes in);
+//   src/Olomoc.Shared/wwwroot/img/offblock/[{language}/] (emptied first): {name}.webp, small, shown in
+//   the page, and hd/[{language}/]{name}.webp, loaded only when the card is hovered (enlarged beside
+//   it, js/olomoc.js). Names: CardDecks (Source: the card's file in the ZIP), the propaganda cards and
+//   the « Sur nos vies » one; the activation card of each cog of the French catalog (R{number}.jpg;
+//   R13_23.jpg: both Robert Kadlec), only in French (no text but a name). The artefacts turned a
+//   quarter left: upright as in the module (the logo's place on the card gives where a hostile comes in);
 // - the front of each cog, equipment and boon of the French catalog, full size, as JPEG, into
-//   img/cards/{id}.jpg (the builder: the card sheet printed, the equipment panel): R{number}_recto.jpg,
-//   E{number}.jpg, D{number}.jpg.
+//   img/cards/[{language}/]{id}.jpg (the builder: the card sheet printed, the equipment panel):
+//   R{number}_recto.jpg (in English, R24 to R26: R{number}_recto_en.jpg), E{number}.jpg, D{number}.jpg.
+// A card missing in a language: its French image there (listed), so that every path exists.
 
 if (args.Length is < 1 or > 2)
 {
@@ -40,98 +43,151 @@ const int SmallWidth = 300, BigWidth = 750, WebpQuality = 80, JpegQuality = 88;
 // Bicubic (Mitchell): sharp text without halos when shrinking.
 var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
 
-// The ZIP's Equipements/E35 to E39 are the English cards: the French ones of its bwaaaane/ copy,
-// except E37 (« Sur nos vies »), older there than its errata (the propaganda card replaced): left as
-// it is in img/cards (null).
-var french = new Dictionary<string, string?>
+// ---- Where each card is in the ZIP, by language ----
+
+// French: the ZIP's Profils/ numbers R02 to R04 otherwise than the cards (R02: Jana Alena Novak…);
+// its Equipements/E35 to E39 are the English cards: the French ones of its bwaaaane/ copy, except
+// E37 (« Sur nos vies »), older there than its errata: left as it is in img/cards (null).
+var frenchCards = new Dictionary<string, string?>
 {
-    ["E35"] = "bwaaaane/Equipements/E35.jpg",
-    ["E36"] = "bwaaaane/Equipements/E36.jpg",
-    ["E37"] = null,
-    ["E38"] = "bwaaaane/Equipements/E38.jpg",
-    ["E39"] = "bwaaaane/Equipements/E39.jpg",
+    ["2R02"] = "R04_recto.jpg", ["1R03"] = "R02_recto.jpg", ["2R04"] = "R03_recto.jpg",
+    ["E35"] = "bwaaaane/Equipements/E35.jpg", ["E36"] = "bwaaaane/Equipements/E36.jpg", ["E37"] = null,
+    ["E38"] = "bwaaaane/Equipements/E38.jpg", ["E39"] = "bwaaaane/Equipements/E39.jpg",
+};
+// English: the Parasite's profile under another name; the propaganda posters numbered otherwise
+// (Pro_05 to Pro_08: posters without a French one, left out); no « Sur nos vies » poster.
+var englishNames = new Dictionary<string, string>
+{
+    ["H03_recto.jpg"] = "Parasite_EN-01.jpg", ["H03_verso.jpg"] = "Parasite_EN-02.jpg",
+    ["Propagande03.jpg"] = "Pro_03.jpg", ["Propagande04.jpg"] = "Pro_04.jpg",
+    ["Propagande02.jpg"] = "Pro_02.jpg", ["Propagande01.jpg"] = "Pro_01.jpg",
 };
 
 using var zip = ZipFile.OpenRead(args[0]);
-// The French cards by file name (the EN/ folder and the bwaaaane/ copies left out).
-var entries = zip.Entries
-    .Where(e => e.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-    .Where(e => !Regex.IsMatch(e.FullName, @"(^|/)(EN|bwaaaane)/", RegexOptions.IgnoreCase))
-    .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
-    .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
-foreach (var (name, same) in entries.Where(e => e.Value.Count > 1))
-    Console.WriteLine($"Several {name}: {string.Join(", ", same.Select(e => e.FullName))} (the first one taken)");
+static bool In(ZipArchiveEntry e, string folder) => Regex.IsMatch(e.FullName, $"(^|/){folder}/", RegexOptions.IgnoreCase);
+// The cards of a language by file name: French, all but EN/ and the bwaaaane/ copies; English, EN/.
+Dictionary<string, ZipArchiveEntry> Index(Func<ZipArchiveEntry, bool> keep)
+{
+    var groups = zip.Entries.Where(e => e.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) && keep(e))
+        .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    foreach (var same in groups.Where(g => g.Count() > 1))
+        Console.WriteLine($"Several {same.Key}: {string.Join(", ", same.Select(e => e.FullName))} (the first one taken)");
+    return groups.ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+}
+var french = Index(e => !In(e, "EN") && !In(e, "bwaaaane"));
+var english = Index(e => In(e, "EN"));
+
 var missing = new List<string>();
 var texts = JsonNode.Parse(File.ReadAllText(Path.Combine(web, "i18n", "fr", "cards.json")))!;
 var cogs = texts["cogs"]!.AsObject().Select(kv => kv.Key).ToList();
 var equipment = texts["equipment"]!.AsObject().Select(kv => kv.Key).ToList();
+// The cog's number: 1R23 => 23.
+static string Number(string cogId) => cogId[(cogId.IndexOf('R') + 1)..];
 
 // ---- Cards beside the Block (CardDecks): small and big WebP into img/offblock/ ----
 if (Directory.Exists(offblock)) Directory.Delete(offblock, recursive: true);
-Directory.CreateDirectory(Path.Combine(offblock, "hd"));
 var (count, bytes) = (0, 0L);
-foreach (var m in CardDecks.Ministries) Webp(m.Source, CardDecks.Image(m.Id));
-foreach (var a in CardDecks.Artifacts) Webp(a.Source, CardDecks.Image(a.Id), quarterLeft: true);
-foreach (var h in CardDecks.Hostiles)
+foreach (var language in new string?[] { null }.Concat(CardSheet.ImageLanguages))
 {
-    Webp(h.Front, CardDecks.Front(h));
-    Webp(h.Back, CardDecks.Back(h));
+    var kept = new List<string>();
+    Directory.CreateDirectory(Path.Combine(offblock, CardSheet.ImageFolder(language)));
+    Directory.CreateDirectory(Path.Combine(offblock, "hd", CardSheet.ImageFolder(language)));
+    // From the language's file, else the French image already written (kept).
+    void Card(string? source, string target, string frenchTarget, bool quarterLeft = false)
+    {
+        var entry = language is null ? Entry(french, source) : Entry(english, source is null ? null : englishNames.GetValueOrDefault(source, source));
+        if (entry is not null) Webp(entry, target, quarterLeft);
+        else if (language is null) missing.Add(source ?? target);
+        else
+        {
+            foreach (var (path, from) in new[] { (target, frenchTarget), (CardDecks.Zoom(target), CardDecks.Zoom(frenchTarget)) })
+                File.Copy(Path.Combine(web, from), Path.Combine(web, path), overwrite: true);
+            kept.Add(Path.GetFileNameWithoutExtension(target));
+        }
+    }
+    foreach (var m in CardDecks.Ministries) Card(m.Source, CardDecks.Image(m.Id, language), CardDecks.Image(m.Id));
+    foreach (var a in CardDecks.Artifacts) Card(a.Source, CardDecks.Image(a.Id, language), CardDecks.Image(a.Id), quarterLeft: true);
+    foreach (var h in CardDecks.Hostiles)
+    {
+        Card(h.Front, CardDecks.Front(h, language), CardDecks.Front(h));
+        Card(h.Back, CardDecks.Back(h, language), CardDecks.Back(h));
+    }
+    // Propaganda cards: the posters in the module's order (umbrella, eye, pill, helmet), not the
+    // ZIP's; the one of « Sur nos vies » (in the ZIP's Activation/ folder).
+    string[] propaganda = ["Propagande03.jpg", "Propagande04.jpg", "Propagande02.jpg", "Propagande01.jpg"];
+    for (var n = 1; n <= CardDecks.PropagandaImages; n++) Card(propaganda[n - 1], CardDecks.Propaganda(n, language), CardDecks.Propaganda(n));
+    Card("Sur nos vies.jpg", CardDecks.PropagandaImage(CardDecks.SurNosVies, language), CardDecks.PropagandaImage(CardDecks.SurNosVies));
+    if (language is null)
+    {
+        // Activation cards, the same in every language: R{number}.jpg, or R{a}_{b}.jpg for two cogs.
+        var activations = french.Keys
+            .Select(name => (Name: name, Match: Regex.Match(name, @"^R(\d\d)(?:_(\d\d))?\.jpg$", RegexOptions.IgnoreCase)))
+            .Where(x => x.Match.Success)
+            .SelectMany(x => x.Match.Groups.Values.Skip(1).Where(g => g.Success).Select(g => (Number: g.Value, x.Name)))
+            .ToDictionary(x => x.Number, x => x.Name);
+        foreach (var id in cogs)
+        {
+            if (Entry(french, activations.GetValueOrDefault(Number(id))) is { } entry) Webp(entry, CardDecks.Activation(id));
+            else missing.Add($"activation of {id}");
+        }
+    }
+    if (kept.Count > 0) Console.WriteLine($"Beside the Block, in {language}: in French ({string.Join(", ", kept)}).");
 }
-// Activation cards: R{number}.jpg, or R{a}_{b}.jpg for two cogs (the cog's id: {rank}R{number}).
-var activations = entries.Keys
-    .Select(name => (Name: name, Match: Regex.Match(name, @"^R(\d\d)(?:_(\d\d))?\.jpg$", RegexOptions.IgnoreCase)))
-    .Where(x => x.Match.Success)
-    .SelectMany(x => x.Match.Groups.Values.Skip(1).Where(g => g.Success).Select(g => (Number: g.Value, x.Name)))
-    .ToDictionary(x => x.Number, x => x.Name);
-foreach (var id in cogs)
-    Webp(activations.GetValueOrDefault(Number(id)), CardDecks.Activation(id), what: $"activation of {id}");
-// Propaganda cards: the posters in the module's order (umbrella, eye, pill, helmet), not the ZIP's;
-// the one of « Sur nos vies » (in the ZIP's Activation/ folder).
-string[] propaganda = ["Propagande03.jpg", "Propagande04.jpg", "Propagande02.jpg", "Propagande01.jpg"];
-for (var n = 1; n <= CardDecks.PropagandaImages; n++) Webp(propaganda[n - 1], CardDecks.Propaganda(n));
-Webp("Sur nos vies.jpg", CardDecks.PropagandaImage(CardDecks.SurNosVies));
 Console.WriteLine($"Cards beside the Block: {count} images, {bytes / 1024} KB (small: {SmallWidth} px wide, big: {BigWidth} px in hd/).");
 
 // ---- Builder's cards: the front of each cog, equipment and boon, full size, into img/cards/ ----
 (count, bytes) = (0, 0L);
-var kept = new List<string>();
-foreach (var id in cogs) Jpeg($"R{Number(id)}_recto.jpg", id);
-foreach (var id in equipment)
+var left = new List<string>();
+foreach (var id in cogs.Concat(equipment))
 {
-    if (!french.TryGetValue(id, out var source)) Jpeg($"{id}.jpg", id);
-    else if (source is null) kept.Add(id);
-    else Jpeg(source, id);
+    var cog = cogs.Contains(id);
+    if (frenchCards.TryGetValue(id, out var frenchSource) && frenchSource is null) left.Add(id);
+    else if (Entry(french, frenchSource ?? (cog ? $"R{Number(id)}_recto.jpg" : $"{id}.jpg")) is { } entry) Jpeg(entry, Path.Combine(cardsDir, id + ".jpg"));
+    else missing.Add($"{frenchSource} ({id})");
 }
-Console.WriteLine($"Builder's cards: {count} images, {bytes / 1024} KB (left as they were: {string.Join(", ", kept)}).");
+Console.WriteLine($"Builder's cards: {count} images, {bytes / 1024} KB (left as they were: {string.Join(", ", left)}).");
+foreach (var language in CardSheet.ImageLanguages)
+{
+    (count, bytes) = (0, 0L);
+    var folder = Path.Combine(cardsDir, language);
+    if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    Directory.CreateDirectory(folder);
+    var kept = new List<string>();
+    foreach (var id in cogs.Concat(equipment))
+    {
+        var cog = cogs.Contains(id);
+        var entry = cog ? Entry(english, $"R{Number(id)}_recto.jpg") ?? Entry(english, $"R{Number(id)}_recto_en.jpg") : Entry(english, $"{id}.jpg");
+        if (entry is not null) Jpeg(entry, Path.Combine(folder, id + ".jpg"));
+        else
+        {
+            File.Copy(Path.Combine(cardsDir, id + ".jpg"), Path.Combine(folder, id + ".jpg"), overwrite: true);
+            kept.Add(id);
+        }
+    }
+    Console.WriteLine($"Builder's cards in {language}: {count} images, {bytes / 1024} KB{(kept.Count > 0 ? $" (in French: {string.Join(", ", kept)})" : "")}.");
+}
 
 if (missing.Count > 0) Console.WriteLine($"Missing: {string.Join(", ", missing)}");
 return missing.Count > 0 ? 2 : 0;
 
-// The cog's number: 1R23 => 23.
-static string Number(string cogId) => cogId[(cogId.IndexOf('R') + 1)..];
+// A card's file: by its name in a language's cards, or by its path's end ("bwaaaane/Equipements/E35.jpg").
+ZipArchiveEntry? Entry(Dictionary<string, ZipArchiveEntry> cards, string? source) =>
+    source is null ? null
+    : source.Contains('/') ? zip.Entries.FirstOrDefault(e => e.FullName.EndsWith("/" + source, StringComparison.OrdinalIgnoreCase))
+    : cards.GetValueOrDefault(source);
 
-// The ZIP's image: by file name, or by its path's end ("bwaaaane/Equipements/E35.jpg"); null if missing.
-SKBitmap? Load(string? source)
+SKBitmap Load(ZipArchiveEntry entry)
 {
-    var entry = source is null ? null
-        : source.Contains('/') ? zip.Entries.FirstOrDefault(e => e.FullName.EndsWith("/" + source, StringComparison.OrdinalIgnoreCase))
-        : entries.TryGetValue(source, out var found) ? found[0] : null;
-    if (entry is null) return null;
     using var stream = entry.Open();
     using var memory = new MemoryStream();
     stream.CopyTo(memory);
     return SKBitmap.Decode(memory.ToArray());
 }
 
-// The ZIP's image `source` as the small `target` and its big copy in hd/.
-void Webp(string? source, string target, bool quarterLeft = false, string? what = null)
+// The ZIP's image as the small `target` and its big copy in hd/.
+void Webp(ZipArchiveEntry entry, string target, bool quarterLeft = false)
 {
-    using var decoded = Load(source);
-    if (decoded is null)
-    {
-        missing.Add(what ?? source ?? target);
-        return;
-    }
+    using var decoded = Load(entry);
     using var image = quarterLeft ? QuarterLeft(decoded) : decoded.Copy();
     foreach (var (path, width) in new[] { (CardDecks.Zoom(target), BigWidth), (target, SmallWidth) })
     {
@@ -142,17 +198,12 @@ void Webp(string? source, string target, bool quarterLeft = false, string? what 
     }
 }
 
-// The ZIP's image `source`, full size, as img/cards/{id}.jpg.
-void Jpeg(string source, string id)
+// The ZIP's image, full size, as a JPEG file.
+void Jpeg(ZipArchiveEntry entry, string file)
 {
-    using var image = Load(source);
-    if (image is null)
-    {
-        missing.Add($"{source} ({id})");
-        return;
-    }
+    using var image = Load(entry);
     using var data = SKImage.FromBitmap(image).Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
-    Write(Path.Combine(cardsDir, id + ".jpg"), data);
+    Write(file, data);
 }
 
 void Write(string file, SKData data)

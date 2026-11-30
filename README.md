@@ -195,9 +195,11 @@ The card catalog is **language-neutral**; texts live in per-language packs.
 - `src/Olomoc.Shared/wwwroot/i18n/<language>/ui.json` — interface labels
   (schema `schemas/olomoc-ui.schema.json`).
 - `src/Olomoc.Shared/wwwroot/img/cards/<id>.jpg` — card images (front), one per cog and
-  equipment/boon, named by their id: 1051 × 744 px, i.e. 300 dpi at actual size (89 × 63 mm).
-  Imported from Occicat's HD cards for Vassal by `tools/CardImport` (see below; E35 to E39 from
-  its `bwaaaane/` copy, its own being in English; E37 left as it was, taken earlier from
+  equipment/boon, named by their id: 1051 × 744 px, i.e. 300 dpi at actual size (89 × 63 mm);
+  the English ones in `img/cards/en/` (shown when the interface is in English; another language: the
+  French ones). Imported from Occicat's HD cards for Vassal by `tools/CardImport` (see below; in
+  French, R02 to R04 by name, the ZIP numbering them otherwise, and E35 to E39 from its
+  `bwaaaane/` copy, its own being in English; E37 left as it was, taken earlier from
   bwaaaanegamesdb.fr: the ZIP's French one predates its errata); these are Occicat Games'
   illustrations, used with their permission (see [License](#license)).
 - `src/Olomoc.Shared/wwwroot/img/emblems/factions|ministries/<code>.png` — faction logos
@@ -217,13 +219,15 @@ The card catalog is **language-neutral**; texts live in per-language packs.
   in the tool.
 - `src/Olomoc.Shared/wwwroot/img/offblock/` — the cards beside the Block of an online game
   (ministries, artefacts, hostiles' profiles, activation and propaganda cards, « Sur nos vies » too), as WebP: `{name}.webp`
-  (300 px wide) shown in the page, `hd/{name}.webp` (750 px) loaded only when the card is hovered.
-  Imported from Occicat's HD cards for Vassal (a ZIP of 744 × 1051 px JPEGs, French ones; its
-  `EN/` folder left out), with their permission, by `tools/CardImport` (SkiaSharp): names from
+  (300 px wide) shown in the page, `hd/{name}.webp` (750 px) loaded only when the card is hovered;
+  in English, `en/` and `hd/en/` (the activation cards, no text but a name: French only; « Sur nos
+  vies », without an English poster: the French one there). Imported from Occicat's HD cards for
+  Vassal (a ZIP of 744 × 1051 px JPEGs, its English cards in `EN/`), with their permission, by `tools/CardImport` (SkiaSharp): names from
   `CardDecks` (the file of each card), the activation card of each cog of the French catalog
   (`R{number}.jpg`), the artefacts turned a quarter left as in the module. With new cards:
   `dotnet run --project tools/CardImport -- "path/to/cartes OLOMOC VASSAL HD.zip"` (empties
-  `img/offblock/`, rewrites `img/cards/`, lists the images missing).
+  `img/offblock/` and `img/cards/en/`, rewrites `img/cards/`, lists the images missing and the
+  English ones taken in French). The languages with their own images: `CardSheet.ImageLanguages`.
 
 Each file references its schema through `$schema` (validation and autocompletion in the
 editor). The `schemas/` folder also contains minimal examples (`referentiel.example.json`,

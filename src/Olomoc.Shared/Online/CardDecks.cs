@@ -3,8 +3,9 @@ namespace Olomoc.Online;
 // The Ministry and Artefact decks of Olomòc (two of each: Decks.Ministries / Decks.Artifacts) and
 // the hostiles' profile cards, as printed on the cards of Occicat's Vassal module (V1.9; rank, planning
 // constraint, artefact number read on the images). Images imported by tools/CardImport from Occicat's
-// HD cards for Vassal (Source: the card's file there) into img/offblock/{id}.webp, small, and
-// img/offblock/hd/{id}.webp, big (the card hovered). Names as printed (French).
+// HD cards for Vassal (Source: the card's French file there) into img/offblock/{id}.webp, small, and
+// img/offblock/hd/{id}.webp, big (the card hovered); in English, img/offblock/en/ and hd/en/ (the
+// language shown: CardSheet.ImageLanguages). Names as printed (French).
 
 /// <summary>
 /// A ministry card: rank, planning constraint (the slot, 1 to 5, where it must be planned; null:
@@ -161,16 +162,19 @@ public static class CardDecks
     public static IEnumerable<HostileCard> HostilesOf(string? artifactDeck, string? agenda) =>
         Hostiles.Where(h => Artifacts.Any(a => a.Deck == artifactDeck && a.Hostile == h.Id) || h.Id == "GARGOYLE" && agenda == "GARGOYLE");
 
-    public static string Image(string id) => $"{Images}{id}.webp";
+    // Images in the language shown (Services.CardSheet.ImageLanguages: their own folder, img/offblock/en/…;
+    // the others: the French ones), but the activation cards: no text but a name, the same for all.
+    private static string In(string? language) => $"{Images}{Services.CardSheet.ImageFolder(language)}";
+    public static string Image(string id, string? language = null) => $"{In(language)}{id}.webp";
     public static string Activation(string cogId) => $"{Images}activation-{cogId}.webp";
-    public static string Propaganda(int n) => $"{Images}propaganda-{n}.webp";
+    public static string Propaganda(int n, string? language = null) => $"{In(language)}propaganda-{n}.webp";
     /// <summary>Image of a planned propaganda card ("prop:{key}"): the n-th (the posters in turn) or « Sur nos vies ».</summary>
-    public static string PropagandaImage(string key) => key == SurNosVies ? $"{Images}propaganda-sur-nos-vies.webp"
-        : Propaganda((int.Parse(key) - 1) % PropagandaImages + 1);
+    public static string PropagandaImage(string key, string? language = null) => key == SurNosVies ? $"{In(language)}propaganda-sur-nos-vies.webp"
+        : Propaganda((int.Parse(key) - 1) % PropagandaImages + 1, language);
     /// <summary>The big copy of a card's image (one of these paths), loaded when the card is hovered.</summary>
     public static string Zoom(string image) => $"{Images}hd/{image[Images.Length..]}";
     /// <summary>Propaganda cards printed (their images: 1 to this).</summary>
     public const int PropagandaImages = 4;
-    public static string Front(HostileCard h) => $"{Images}hostile-{h.Id.ToLowerInvariant()}-front.webp";
-    public static string Back(HostileCard h) => $"{Images}hostile-{h.Id.ToLowerInvariant()}-back.webp";
+    public static string Front(HostileCard h, string? language = null) => $"{In(language)}hostile-{h.Id.ToLowerInvariant()}-front.webp";
+    public static string Back(HostileCard h, string? language = null) => $"{In(language)}hostile-{h.Id.ToLowerInvariant()}-back.webp";
 }
