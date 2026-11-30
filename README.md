@@ -692,9 +692,10 @@ connection.
     checks: the piece exists, the position stays around the mat (3 cm), 80 pieces at most. The last
     move wins, piece by piece; no log line per move (terrain put down or removed: logged).
   - Gestures in `js/table.js` (SVG in mm): drag a piece (the server hears of the drop only), zoom
-    (wheel, buttons), pan (drag the background); from the list or the palettes, a click on the item then on the mat.
+    (Ctrl+wheel or a touchpad's pinch, buttons; the wheel alone scrolls the page), pan (drag the background); from the list or the palettes, a click on the item then on the mat.
     A cog out of action on its sheet is faded. Bases have no orientation (no rotation); the selected terrain
-    turns with its handles (one at each end, like the movement template), or by 15°.
+    turns with its handles (one at each end, like the movement template), or by 15°; held (mouse button
+    down), a terrain piece or a template turns with the wheel, 5° a notch (Shift: 15°).
   - **Scenario**, in the game's header next to its code (`Shared/ScenarioBox.razor`): the agenda
     chosen at the setup, the Artifact and Ministry decks of the game (chosen or « Tirer les decks » by
     P1; drawn with the scenario when it is drawn), a note on its setup, and then, by P1,
