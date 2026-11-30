@@ -114,43 +114,7 @@ foreach (var (key, definition) in prototypes.Where(p => p.Key.StartsWith("Player
     tokens.Add(new TableToken(id, path, int.Parse(rims.Groups[1].Value)));
 }
 
-// ---- Cards beside the Block (CardDecks): ministries, artefact, hostile profiles, into img/offblock/ ----
-var offblock = Path.Combine(web, CardDecks.Images.TrimEnd('/'));
-if (Directory.Exists(offblock)) Directory.Delete(offblock, recursive: true);
-Directory.CreateDirectory(offblock);
-var cardFiles = 0;
-void CopyCard(string? source, string target)
-{
-    if (source is null) return;
-    if (Bytes(source) is not { } bytes)
-    {
-        Console.WriteLine($"Missing image: {source}");
-        return;
-    }
-    File.WriteAllBytes(Path.Combine(web, target.Replace('/', Path.DirectorySeparatorChar)), bytes);
-    cardFiles++;
-}
-foreach (var m in CardDecks.Ministries) CopyCard(m.Source, CardDecks.Image(m.Id));
-foreach (var a in CardDecks.Artifacts) CopyCard(a.Source, CardDecks.Image(a.Id));
-foreach (var h in CardDecks.Hostiles)
-{
-    CopyCard(h.Front, CardDecks.Front(h));
-    CopyCard(h.Back, CardDecks.Back(h));
-}
-// Activation cards (one per cog, by its name) and propaganda cards: their image is the card number
-// (CardNo) in the "AllTheCards" prototype's list of images.
-var cardImages = prototypes.TryGetValue("AllTheCards", out var allCards)
-    ? Regex.Matches(allCards, @"emb2;[^\t]*?;((?:[^;,\t]+\.(?:jpg|png),?)+);").Select(m => m.Groups[1].Value.Split(',')).FirstOrDefault() ?? []
-    : [];
-foreach (var (name, definition) in slots.Where(s => s.Definition.Contains("prototype;Card-Base3")))
-{
-    if (Regex.Match(definition, @"piece;;;[^;]*;[^\t]*\t(\d+)") is not { Success: true } no) continue;
-    var index = int.Parse(no.Groups[1].Value) - 1;
-    if (index < 0 || index >= cardImages.Length) continue;
-    if (Regex.Match(name, @"^Propagande (\d)$") is { Success: true } propaganda) CopyCard(cardImages[index], CardDecks.Propaganda(int.Parse(propaganda.Groups[1].Value)));
-    else foreach (var cog in ActivationOverrides.TryGetValue(name, out var forced) ? forced : Match(name) is { } id ? new[] { id } : Array.Empty<string>())
-        if (!cog.StartsWith('E') && !cog.StartsWith('D')) CopyCard(cardImages[index], CardDecks.Activation(cog));
-}
+// The cards beside the Block (img/offblock/): tools/CardImport, from Occicat's HD cards.
 
 var manifest = new TableManifest(TableManifest.CurrentVersion, $"Occicat Games, Vassal module {version}",
     boards, terrain, markers, tokens.OrderBy(t => t.Id).ToList(), templates);
@@ -158,7 +122,6 @@ File.WriteAllText(Path.Combine(web, TableManifest.File.Replace('/', Path.Directo
     JsonSerializer.Serialize(manifest, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }) + "\n");
 
 Console.WriteLine($"Module {version}: {boards.Count} boards, {terrain.Count} terrain, {markers.Count} markers, {tokens.Count} tokens, {templates.Count} templates.");
-Console.WriteLine($"Cards beside the Block: {cardFiles} images.");
 if (unmatched.Count > 0) Console.WriteLine($"Not in the catalog (left out): {string.Join(", ", unmatched)}");
 return 0;
 
@@ -291,10 +254,6 @@ static double Distance((double X, double Y) p, (double X, double Y) a, (double X
 
 partial class Program
 {
-    // Activation cards of a name used for several cogs: the Cartographe scenario's Robert Kadlec (3R13),
-    // also for the Loups de Libus' Robert Kadlec (1R23), who has none in the module.
-    private static readonly Dictionary<string, string[]> ActivationOverrides = new() { ["Robert Kadlec"] = ["3R13", "1R23"] };
-
     // Names of the module that differ from the catalog's; null: left out (no French card).
     private static readonly Dictionary<string, string?> Overrides = new()
     {

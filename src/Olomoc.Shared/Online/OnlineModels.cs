@@ -158,6 +158,12 @@ public sealed class OnlinePlanning
     public List<List<string?>> Slots { get; set; } = [[null, null, null, null, null], [null, null, null, null, null]];
     public int Revealed { get; set; }
     public List<List<string>> Lost { get; set; } = [[], []];
+    /// <summary>
+    /// Of each phase revealed with equal ranks (a Mécanisme), once resolved: the Artefact card giving the
+    /// priority, drawn by its Mécanisme (Indra's if she swaps it) or, passed, the one drawn before ("": none
+    /// yet); null: not resolved, or no tie.
+    /// </summary>
+    public List<string?> Priorities { get; set; } = [null, null, null, null, null];
 }
 
 /// <summary>

@@ -29,6 +29,7 @@ public enum OnlineCommandType
     SetPlanning, RevealPhase,                // the planning (Decks: the 5 slots)
     ConfirmResult,                           // end of the game
     Restart,                                 // back to the lobby (names and cabals kept)
+    PassMechanism,                           // the planning: a tie's Mécanisme passed (last: the others keep their numbers)
 }
 
 /// <summary>
@@ -96,6 +97,8 @@ public sealed record OnlineView(
     public SeatView? Mine => Me is { } i ? Seats[i] : null;
     public SeatView? Other => Me is { } i ? Seats[1 - i] : null;
     public bool Over => Step == OnlineStep.Finished || Seats.Any(s => s.Over) || Hunt >= GameSession.MaxHunt;
+    /// <summary>Seat of a player number (1: P1, 2: P2), once the initiative is rolled.</summary>
+    public int? SeatOfPlayer(int player) => First is { } first ? (player == 1 ? first : 1 - first) : null;
 }
 
 /// <summary>
@@ -111,10 +114,13 @@ public sealed record OnlineDecksView(string? MinistryDeck, string? ArtifactDeck,
 
 /// <summary>
 /// The planning as a connection sees it (PlanningRules.View): its hand and its own slots; of each seat, the
-/// cards revealed and their ranks, the phases revealed, whose planning is complete.
+/// cards revealed and their ranks, the phases revealed, whose planning is complete; of each phase revealed
+/// with equal ranks, the Artefact card giving the priority once its Mécanisme is drawn or passed
+/// (OnlinePlanning.Priorities).
 /// </summary>
 public sealed record OnlinePlanningView(IReadOnlyList<string> MyHand, IReadOnlyList<string?> MySlots,
-    IReadOnlyList<IReadOnlyList<string?>> Revealed, int Phase, IReadOnlyList<bool> Complete, IReadOnlyList<IReadOnlyList<int>> Ranks);
+    IReadOnlyList<IReadOnlyList<string?>> Revealed, int Phase, IReadOnlyList<bool> Complete, IReadOnlyList<IReadOnlyList<int>> Ranks,
+    IReadOnlyList<string?> Priorities);
 
 /// <summary>A seat as seen by the connection. Cabal and State: null while still secret (or missing).</summary>
 public sealed record SeatView(

@@ -78,6 +78,7 @@ public static class DeckRules
         decks.Drawn = decks.Pile[0];
         decks.Pile.RemoveAt(0);
         decks.Mechanisms++;
+        PlanningRules.MechanismDrawn(g, decks.Drawn);
         var card = CardDecks.Artifact(decks.Drawn)!;
         OnlineRules.Log(g, seat, now, "mechanism", card.Name, card.Number ?? "?", card.Priority?.ToString() ?? "?");
         return null;
@@ -132,6 +133,7 @@ public static class DeckRules
         decks.Discard.Add(drawn);
         decks.IndraHands[seat].Remove(card);
         decks.Drawn = card;
+        PlanningRules.DrawnSwapped(g, drawn, card);
         var chosen = CardDecks.Artifact(card)!;
         OnlineRules.Log(g, seat, now, "indraSwap", CardDecks.Artifact(drawn)!.Name, chosen.Name, chosen.Number ?? "?", chosen.Priority?.ToString() ?? "?");
         return null;

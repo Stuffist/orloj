@@ -54,6 +54,65 @@ public class OnlinePlanningTests
     }
 
     [Fact]
+    public async Task Sur_nos_vies_the_cabal_propaganda_card_replaced_the_extra_ones_as_usual()
+    {
+        var (d, g) = await InCycle();
+        var cogs = g.Seats[0].State!.Cogs;
+        cogs[1].EquipmentId = CardDecks.SurNosVies;
+        Assert.Equal([$"prop:{CardDecks.SurNosVies}"], PlanningRules.Hand(g, 0).Where(c => c.StartsWith("prop:")));
+        Assert.Equal(["prop:1"], PlanningRules.Hand(g, 1).Where(c => c.StartsWith("prop:")));     // the other cabal's
+        Assert.Equal(1, PlanningRules.Rank(g, 0, $"prop:{CardDecks.SurNosVies}"));
+        Assert.EndsWith("propaganda-sur-nos-vies.webp", CardDecks.PropagandaImage(CardDecks.SurNosVies));
+
+        // Its cog out of action: still its card, and a usual propaganda for the lost activation.
+        for (var i = 0; i < cogs[1].LifeLine.Count; i++) cogs[1].SetChecked(i, true);
+        Ok(Do(g, 0, new(OnlineCommandType.SetEndCycle, Flag: true), d));
+        Ok(Do(g, 1, new(OnlineCommandType.SetEndCycle, Flag: true), d));
+        Assert.Equal([$"prop:{CardDecks.SurNosVies}", "prop:2"], PlanningRules.Hand(g, 0).Where(c => c.StartsWith("prop:")));
+    }
+
+    [Fact]
+    public async Task A_tie_its_Mechanism_drawn_or_passed_then_the_priority_of_the_Artefact_card()
+    {
+        // Both propagandas on the first slot (rank 1 each): a tie.
+        static List<string?> PropagandaFirst(OnlineGame g, int seat)
+        {
+            var full = Full(g, seat);
+            var i = full.IndexOf("prop:1");
+            (full[0], full[i]) = (full[i], full[0]);
+            return full;
+        }
+        async Task<(AppData, OnlineGame)> Tied()
+        {
+            var (d, g) = await InCycle();
+            Ok(Do(g, 0, new(OnlineCommandType.SetPlanning, Decks: PropagandaFirst(g, 0)), d));
+            Ok(Do(g, 1, new(OnlineCommandType.SetPlanning, Decks: PropagandaFirst(g, 1)), d));
+            Assert.Equal("onlineNoTie", Key(Do(g, 0, new(OnlineCommandType.PassMechanism), d)));     // nothing revealed yet
+            Ok(Do(g, 0, new(OnlineCommandType.RevealPhase), d));
+            Assert.Equal(0, PlanningRules.PendingTie(g));
+            Assert.Equal([null], PlanningRules.View(g, 1)!.Priorities);
+            return (d, g);
+        }
+
+        // The Mécanisme drawn: its card gives the priority; nothing left to pass.
+        var (d, g) = await Tied();
+        Ok(Do(g, 1, new(OnlineCommandType.Mechanism), d));
+        Assert.NotNull(g.Decks!.Drawn);
+        Assert.Equal([g.Decks.Drawn], PlanningRules.View(g, 0)!.Priorities);
+        Assert.Null(PlanningRules.PendingTie(g));
+        Assert.Equal("onlineNoTie", Key(Do(g, 0, new(OnlineCommandType.PassMechanism), d)));
+
+        // Passed: the card drawn before (none yet: unknown), logged; the next Mécanisme changes nothing.
+        (d, g) = await Tied();
+        var before = g.Decks?.Drawn;
+        Ok(Do(g, 0, new(OnlineCommandType.PassMechanism), d));
+        Assert.Equal([before ?? ""], PlanningRules.View(g, 1)!.Priorities);
+        Assert.Equal("mechanismPassed", g.Log[^1].Key);
+        Ok(Do(g, 1, new(OnlineCommandType.Mechanism), d));
+        Assert.Equal(before ?? "", g.Planning!.Priorities[0]);
+    }
+
+    [Fact]
     public async Task Planning_in_any_order_one_ministry_the_cards_of_the_hand_once()
     {
         var (d, g) = await InCycle();

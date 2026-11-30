@@ -53,7 +53,8 @@ public static class OnlineRules
             OnlineCommandType.SetDecks => One(SetDecks(g, seat, c.Decks, c.Flag == true, random, now)),
             OnlineCommandType.Mechanism or OnlineCommandType.ReshuffleArtifact or OnlineCommandType.IndraSwap
                 => One(DeckRules.Apply(g, seat, c, random, now)),
-            OnlineCommandType.SetPlanning or OnlineCommandType.RevealPhase => One(PlanningRules.Apply(g, seat, c, now)),
+            OnlineCommandType.SetPlanning or OnlineCommandType.RevealPhase or OnlineCommandType.PassMechanism
+                => One(PlanningRules.Apply(g, seat, c, now)),
             OnlineCommandType.SetUp => One(SetUp(g, seat, c.Text, table, catalog, random, now)),
             OnlineCommandType.Restart => One(Restart(g, seat, now)),
             OnlineCommandType.ConfirmResult => One(ConfirmResult(g, seat, c.Vp, now)),

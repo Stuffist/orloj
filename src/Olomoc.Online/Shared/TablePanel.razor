@@ -126,7 +126,7 @@ else
                             <figure class="tb-beside-card" title="@CardDecks.Title(drawn)">
                                 @if (drawn.Source is not null)
                                 {
-                                    <img class="card-zoom" src="@Src(CardDecks.Image(drawn.Id))" alt="@drawn.Name" />
+                                    <img class="card-zoom" src="@Src(CardDecks.Image(drawn.Id))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(drawn.Id)))" alt="@drawn.Name" />
                                 }
                                 <figcaption>
                                     @drawn.Name · @(drawn.Number ?? "?")
@@ -167,7 +167,7 @@ else
                             var back = _hostileBacks.Contains(h.Id);
                             <h4>@L.Ui("online.offblock.hostile", h.Name)</h4>
                             <button class="tb-hostile" type="button" title="@L.Ui("online.offblock.hostile.flip")" @onclick="() => FlipHostile(h.Id)">
-                                <img class="card-zoom" src="@Src(back ? CardDecks.Back(h) : CardDecks.Front(h))" alt="@h.Name" />
+                                <img class="card-zoom" src="@Src(back ? CardDecks.Back(h) : CardDecks.Front(h))" data-zoom="@Src(CardDecks.Zoom(back ? CardDecks.Back(h) : CardDecks.Front(h)))" alt="@h.Name" />
                             </button>
                         }
                     }
@@ -175,7 +175,7 @@ else
                     {
                         <h4>@L.Ui("online.offblock.fallen")</h4>
                         <figure class="tb-beside-card" title="@($"{fallen.Name} — {CardDecks.Text(fallen)}")">
-                            <img class="card-zoom" src="@Src(CardDecks.Image(fallen.Id))" alt="@fallen.Name" />
+                            <img class="card-zoom" src="@Src(CardDecks.Image(fallen.Id))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(fallen.Id)))" alt="@fallen.Name" />
                             <figcaption>@fallen.Name (@(fallen.Slot is { } slot ? slot.ToString() : $"1-{PlanningRules.Slots}"))</figcaption>
                         </figure>
                     }

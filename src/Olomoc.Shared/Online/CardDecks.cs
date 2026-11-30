@@ -2,8 +2,9 @@ namespace Olomoc.Online;
 
 // The Ministry and Artefact decks of Olomòc (two of each: Decks.Ministries / Decks.Artifacts) and
 // the hostiles' profile cards, as printed on the cards of Occicat's Vassal module (V1.9; rank, planning
-// constraint, artefact number read on the images). Images copied by tools/VassalImport into
-// img/offblock/{id}.jpg (Source: the module's file). Names as printed (French).
+// constraint, artefact number read on the images). Images imported by tools/CardImport from Occicat's
+// HD cards for Vassal (Source: the card's file there) into img/offblock/{id}.webp, small, and
+// img/offblock/hd/{id}.webp, big (the card hovered). Names as printed (French).
 
 /// <summary>
 /// A ministry card: rank, planning constraint (the slot, 1 to 5, where it must be planned; null:
@@ -33,6 +34,11 @@ public static class CardDecks
     /// cabal; a scenario's cog, not the Loups de Libus' Robert Kadlec, 1R23).
     /// </summary>
     public const string Kadlec = "3R13";
+    /// <summary>
+    /// The Réseau Rubin's equipment « Sur nos vies »: its cabal's propaganda card replaced by the
+    /// « Sur nos vies » one ("prop:E37" in the planning), not blocked by the opposing ministries.
+    /// </summary>
+    public const string SurNosVies = "E37";
     /// <summary>Cards of each player: 1 of the Axe, then 3 ministries; the one left: the fallen ministry.</summary>
     public const int MinistriesPerPlayer = 3;
 
@@ -58,7 +64,7 @@ public static class CardDecks
 
     public static readonly IReadOnlyList<ArtifactCard> Artifacts =
     [
-        new("rogue-1", "ROGUE", "Rogue", "1.470", "ROGUE", "A01B.jpg"),
+        new("rogue-1", "ROGUE", "Rogue", "1.470", "ROGUE", "A01.jpg"),
         new("rogue-2", "ROGUE", "Rogue", "2.527", "ROGUE", "A02.jpg"),
         new("rogue-3", "ROGUE", "Rogue", "2.847", "ROGUE", "A03.jpg"),
         new("contraction-temporelle", "ROGUE", "Contraction temporelle", "2.000", null, "A04.jpg"),
@@ -155,11 +161,16 @@ public static class CardDecks
     public static IEnumerable<HostileCard> HostilesOf(string? artifactDeck, string? agenda) =>
         Hostiles.Where(h => Artifacts.Any(a => a.Deck == artifactDeck && a.Hostile == h.Id) || h.Id == "GARGOYLE" && agenda == "GARGOYLE");
 
-    public static string Image(string id) => $"{Images}{id}.jpg";
-    public static string Activation(string cogId) => $"{Images}activation-{cogId}.jpg";
-    public static string Propaganda(int n) => $"{Images}propaganda-{n}.jpg";
+    public static string Image(string id) => $"{Images}{id}.webp";
+    public static string Activation(string cogId) => $"{Images}activation-{cogId}.webp";
+    public static string Propaganda(int n) => $"{Images}propaganda-{n}.webp";
+    /// <summary>Image of a planned propaganda card ("prop:{key}"): the n-th (the posters in turn) or « Sur nos vies ».</summary>
+    public static string PropagandaImage(string key) => key == SurNosVies ? $"{Images}propaganda-sur-nos-vies.webp"
+        : Propaganda((int.Parse(key) - 1) % PropagandaImages + 1);
+    /// <summary>The big copy of a card's image (one of these paths), loaded when the card is hovered.</summary>
+    public static string Zoom(string image) => $"{Images}hd/{image[Images.Length..]}";
     /// <summary>Propaganda cards printed (their images: 1 to this).</summary>
     public const int PropagandaImages = 4;
-    public static string Front(HostileCard h) => $"{Images}hostile-{h.Id.ToLowerInvariant()}-front.jpg";
-    public static string Back(HostileCard h) => $"{Images}hostile-{h.Id.ToLowerInvariant()}-back.jpg";
+    public static string Front(HostileCard h) => $"{Images}hostile-{h.Id.ToLowerInvariant()}-front.webp";
+    public static string Back(HostileCard h) => $"{Images}hostile-{h.Id.ToLowerInvariant()}-back.webp";
 }
