@@ -1137,7 +1137,28 @@ body {
 .offblock-slot-number { font-size: 1.4rem; color: var(--muted); }
 .offblock-back { width: 7.5rem; max-width: 100%; aspect-ratio: 150 / 212; border-radius: 6px; display: grid; place-items: center; font-weight: 700; color: var(--muted);
     background: repeating-linear-gradient(45deg, #2b3640 0 6px, #232c34 6px 12px); border: 1px solid var(--line); }
-.offblock-verdict { font-weight: 700; color: var(--ink); font-size: .78rem; text-align: center; }
+.offblock-verdict { font-weight: 700; color: var(--ink); font-size: .78rem; text-align: center; min-height: 2.6rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; }
+/* The outcome of a phase revealed: the active card outlined in gold; a tie (a Mécanisme) in rust, two
+   gears meshing between the rows (the small one faster), turning and the two cards pulsing while the
+   Mécanisme is pending */
+.offblock-drop.active { box-shadow: 0 0 0 2px #e2c46b; }
+.offblock-drop.tie { box-shadow: 0 0 0 2px var(--rust-soft); }
+.offblock-drop.tie.pending { animation: offblock-tie 1.4s ease-in-out infinite; }
+.offblock-verdict.tie { color: var(--rust-soft); }
+.offblock-gears { display: inline-flex; font-size: 1.6rem; line-height: 1; }
+.offblock-gears > span { display: inline-block; }
+.offblock-gears > span + span { font-size: .75em; margin: .5rem 0 0 -.25rem; }
+.offblock-verdict.pending .offblock-gears > span { animation: offblock-gear 3s linear infinite; }
+.offblock-verdict.pending .offblock-gears > span + span { animation: offblock-gear-back 2.25s linear infinite; }
+.offblock-tie-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; margin-top: .15rem; }
+.offblock-tie-actions .btn { font-size: .7rem; padding: .2rem .45rem; }
+@keyframes offblock-tie { 50% { box-shadow: 0 0 0 2px var(--rust-soft), 0 0 16px 4px rgba(217, 103, 58, .55); } }
+@keyframes offblock-gear { to { transform: rotate(360deg); } }
+@keyframes offblock-gear-back { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .offblock-drop.tie.pending, .offblock-verdict.pending .offblock-gears > span { animation: none; }
+}
 .offblock-drag { cursor: grab; border-radius: 6px; }
 .offblock-drag.picked { outline: 2px solid #f5d76e; outline-offset: 2px; }
 .offblock-held.placed { opacity: .3; }

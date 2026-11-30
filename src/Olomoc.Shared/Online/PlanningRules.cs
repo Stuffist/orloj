@@ -11,8 +11,10 @@ namespace Olomoc.Online;
 /// time during the cycle: the players apply the slot constraints and what changes them (Manuel du
 /// Diktat, Désinformation…). Once both plannings are complete, "Révéler la phase" makes the card on the
 /// next slot of each visible (whatever card is there, then and later); the players work out the rest
-/// (the active player: the higher rank; equal ranks: a Mécanisme). At the end of the cycle, the planning
-/// starts again and the ministry played is discarded. Cards: "act:{cog}", "prop:{n}", "min:{ministry}".
+/// (the priority: the higher rank; equal ranks: a Mécanisme, drawn or passed, then the priority of the
+/// Artefact card, kept by phase: Priorities). At the end of the cycle, the planning
+/// starts again and the ministry played is discarded. Cards: "act:{cog}", "prop:{n}" ("prop:E37": the
+/// « Sur nos vies » one), "min:{ministry}".
 /// </summary>
 public static class PlanningRules
 {
@@ -26,6 +28,7 @@ public static class PlanningRules
         {
             OnlineCommandType.SetPlanning => Set(g, planning, seat, c.Decks),
             OnlineCommandType.RevealPhase => Reveal(g, planning, seat, now),
+            OnlineCommandType.PassMechanism => Pass(g, planning, seat, now),
             _ => Problem.Of("onlineCommand"),
         };
     }
@@ -40,11 +43,14 @@ public static class PlanningRules
         var lost = g.Planning?.Lost.ElementAtOrDefault(seat) ?? [];
         // The escort of « Le Cartographe »: Robert Kadlec's activation card instead of the first propaganda.
         var propaganda = Math.Max(0, 1 + lost.Count - (g.Escort == seat ? 1 : 0));
+        // « Sur nos vies » (Réseau Rubin) in the cabal: its propaganda card (the first) is that one,
+        // for the whole game (its cog out of action too); replaced like it by the escorted Kadlec.
+        var surNosVies = g.Escort != seat && cogs.Any(c => c.EquipmentId == CardDecks.SurNosVies || c.ExtraEquipmentId == CardDecks.SurNosVies);
         var ministries = g.Decks?.Hands.ElementAtOrDefault(seat) ?? [];
         return
         [
             .. cogs.Where(c => !lost.Contains(c.CogId)).OrderByDescending(c => c.Rank).Select(c => $"act:{c.CogId}"),
-            .. Enumerable.Range(1, propaganda).Select(n => $"prop:{n}"),
+            .. Enumerable.Range(1, propaganda).Select(n => n == 1 && surNosVies ? $"prop:{CardDecks.SurNosVies}" : $"prop:{n}"),
             .. ministries.Distinct().Select(id => $"min:{id}"),
         ];
     }
@@ -83,6 +89,41 @@ public static class PlanningRules
         return null;
     }
 
+    // ---- A tie (equal ranks on the phase revealed): a Mécanisme, then the priority of its Artefact card ----
+
+    /// <summary>The last phase revealed when its ranks are equal and its Mécanisme not drawn nor passed yet.</summary>
+    public static int? PendingTie(OnlineGame g)
+    {
+        if (g.Planning is not { Revealed: > 0 } planning) return null;
+        var phase = planning.Revealed - 1;
+        if (planning.Priorities.ElementAtOrDefault(phase) is not null) return null;
+        var (a, b) = (planning.Slots[0].ElementAtOrDefault(phase), planning.Slots[1].ElementAtOrDefault(phase));
+        return a is not null && b is not null && Rank(g, 0, a) == Rank(g, 1, b) ? phase : null;
+    }
+
+    /// <summary>A Mécanisme drawn (DeckRules): the pending tie's priority given by its card.</summary>
+    internal static void MechanismDrawn(OnlineGame g, string card)
+    {
+        if (PendingTie(g) is { } phase) g.Planning!.Priorities[phase] = card;
+    }
+
+    /// <summary>Indra swaps the card drawn (DeckRules): the last phase's priority, if it came from it, follows.</summary>
+    internal static void DrawnSwapped(OnlineGame g, string drawn, string card)
+    {
+        if (g.Planning is { Revealed: > 0 } planning && planning.Priorities[planning.Revealed - 1] == drawn)
+            planning.Priorities[planning.Revealed - 1] = card;
+    }
+
+    // « Passer »: no Mécanisme, the priority of the Artefact card drawn before ("": none yet).
+    private static Problem? Pass(OnlineGame g, OnlinePlanning planning, int seat, DateTimeOffset now)
+    {
+        if (PendingTie(g) is not { } phase) return Problem.Of("onlineNoTie");
+        var drawn = g.Decks?.Drawn;
+        planning.Priorities[phase] = drawn ?? "";
+        OnlineRules.Log(g, seat, now, "mechanismPassed", (phase + 1).ToString(), CardDecks.Artifact(drawn)?.Priority?.ToString() ?? "?");
+        return null;
+    }
+
     /// <summary>
     /// End of the cycle: the ministry played goes from its player's hand to their discard; the activation
     /// card of a cog out of action becomes a propaganda; a new planning.
@@ -110,6 +151,7 @@ public static class PlanningRules
             planning.Slots.Select(s => (IReadOnlyList<string?>)s.Take(planning.Revealed).ToList()).ToList(),
             planning.Revealed,
             [Complete(g, 0), Complete(g, 1)],
-            planning.Slots.Select((s, seat) => s.Take(planning.Revealed).Select(c => c is null ? 0 : Rank(g, seat, c)).ToList()).Cast<IReadOnlyList<int>>().ToList());
+            planning.Slots.Select((s, seat) => s.Take(planning.Revealed).Select(c => c is null ? 0 : Rank(g, seat, c)).ToList()).Cast<IReadOnlyList<int>>().ToList(),
+            planning.Priorities.Take(planning.Revealed).ToList());
     }
 }

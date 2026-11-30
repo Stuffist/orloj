@@ -196,8 +196,10 @@ The card catalog is **language-neutral**; texts live in per-language packs.
   (schema `schemas/olomoc-ui.schema.json`).
 - `src/Olomoc.Shared/wwwroot/img/cards/<id>.jpg` — card images (front), one per cog and
   equipment/boon, named by their id: 1051 × 744 px, i.e. 300 dpi at actual size (89 × 63 mm).
-  Taken from bwaaaanegamesdb.fr and recompressed; these are Occicat Games' illustrations, used
-  with their permission (see [License](#license)).
+  Imported from Occicat's HD cards for Vassal by `tools/CardImport` (see below; E35 to E39 from
+  its `bwaaaane/` copy, its own being in English; E37 left as it was, taken earlier from
+  bwaaaanegamesdb.fr: the ZIP's French one predates its errata); these are Occicat Games'
+  illustrations, used with their permission (see [License](#license)).
 - `src/Olomoc.Shared/wwwroot/img/emblems/factions|ministries/<code>.png` — faction logos
   (faction reference, September 2026) and Ministry emblems (rulebook p.25, central disc only:
   the textured ring is unreadable when small), one per code. 96 × 96 px masks (white, the shape
@@ -213,6 +215,15 @@ The card catalog is **language-neutral**; texts live in per-language packs.
   `dotnet run --project tools/VassalImport -- path/to/OLOMOC_2P_V1.x.vmod` (empties `img/table/`,
   rewrites the manifest, lists the pieces left out: NPCs, proxies, cards without a French version). Names: matched on the French card names and titles ("« Sonar »"), with a few overrides
   in the tool.
+- `src/Olomoc.Shared/wwwroot/img/offblock/` — the cards beside the Block of an online game
+  (ministries, artefacts, hostiles' profiles, activation and propaganda cards, « Sur nos vies » too), as WebP: `{name}.webp`
+  (300 px wide) shown in the page, `hd/{name}.webp` (750 px) loaded only when the card is hovered.
+  Imported from Occicat's HD cards for Vassal (a ZIP of 744 × 1051 px JPEGs, French ones; its
+  `EN/` folder left out), with their permission, by `tools/CardImport` (SkiaSharp): names from
+  `CardDecks` (the file of each card), the activation card of each cog of the French catalog
+  (`R{number}.jpg`), the artefacts turned a quarter left as in the module. With new cards:
+  `dotnet run --project tools/CardImport -- "path/to/cartes OLOMOC VASSAL HD.zip"` (empties
+  `img/offblock/`, rewrites `img/cards/`, lists the images missing).
 
 Each file references its schema through `$schema` (validation and autocompletion in the
 editor). The `schemas/` folder also contains minimal examples (`referentiel.example.json`,
@@ -719,16 +730,22 @@ connection.
     left visible; a ministry played or revealed greyed); then the player's hand (the activation cards
     of their cogs, their propaganda cards: 1 plus 1 per cog out of action at the end of an earlier
     cycle, its activation card replaced; a cog out of action during the cycle keeps it until then;
-    their ministries; their Indra cards, with « Remplacer »); then a row of 5 slots per player. Each
+    the first one is « Sur nos vies » when a cog of the cabal carries that equipment (Réseau Rubin);
+    their ministries; their Indra cards, with « Remplacer »); then a row of 5 slots per player, the player's own
+    first. Each
     player drags their cards onto their slots, in secret, saved as they go: all their activations and
     propaganda and one ministry (checked by the server: cards of the hand, once each, one ministry),
     in any order (the players apply the slot constraints and what changes them: Manuel du Diktat,
     Désinformation…), and rearranged during the
     whole cycle. Once both plannings are complete, « Révéler la phase » makes the next slot of each
     visible, whatever card is on it, then and after a rearrangement (the opponent's still hidden
-    ones as card backs; the player's own revealed slots outlined), with their ranks and the active player (equal: « Mécanisme,
-    puis la priorité »); the rest is up to the players. At the end of the cycle the planning starts
-    again and the ministry played is discarded. Activation and propaganda cards from the Vassal module.
+    ones as card backs; the player's own revealed slots outlined), with their ranks and, between the two rows, « Prio : X » (the higher rank; its card
+    outlined in gold). Equal ranks: two gears meshing (in rust, turning and both cards pulsing) with
+    « Mécanisme » (draws the Artefact) and « Passer » (the card already drawn); then « Prio : X » from that
+    Artefact card's number (Indra's if she swaps it), kept by the server for each phase. The rest is up
+    to the players. Every phase revealed, « Fin du cycle » takes
+    the place of « Révéler la phase » (as under the sides). At the end of the cycle the planning starts
+    again and the ministry played is discarded. Activation and propaganda cards from Occicat's HD cards for Vassal.
   - **Wide layout** (online games only: the page takes the whole width): above the mat, the two dice
     rollers and the **actions of the selected piece** (ranges, padlock, objective colors, magnet,
     rotation, removal); on the far left, **beside the Block**: the
@@ -1120,7 +1137,8 @@ does not apply to them and grants no right to reuse them. This covers:
 
 - `src/Olomoc.Shared/wwwroot/img/` — card images, faction logos, Ministry emblems, pictograms
   and stat icons, the table's mats, terrain, markers and tokens (from the Vassal module), the
-  ministry and artefact cards and the hostiles' profiles (`img/offblock/`, from the Vassal module);
+  ministry, artefact, activation and propaganda cards and the hostiles' profiles (`img/offblock/`,
+  from Occicat's HD cards for Vassal);
 - `src/Olomoc.Shared/wwwroot/i18n/*/cards.json` — card names and game effects, Ministry and
   faction names;
 - `src/Olomoc.Shared/wwwroot/data/` — card catalog and faction reference, table manifest;

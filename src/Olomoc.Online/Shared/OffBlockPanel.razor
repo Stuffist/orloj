@@ -4,9 +4,12 @@
 @* Planning (rulebook p.33), semi-automatic, with the ministries (p.31): on the left the opponent's
    ministries (the hands are known to both; stacked, a ministry played or revealed greyed), then the
    player's hand (activations, propaganda, their ministries), then a row of 5 slots per player, the
-   opponent's first. Each player drags their cards onto their slots, in secret and freely (the players
+   player's own first. Each player drags their cards onto their slots, in secret and freely (the players
    apply the constraints), saved as they go, rearranged during the whole cycle; « Révéler la phase »
-   makes the next slot of each visible, with the active player from the ranks (equal: a Mécanisme).
+   makes the next slot of each visible, with the priority from the ranks (« Prio : X », its card outlined
+   in gold; equal: two gears turning between the rows, « Mécanisme » or « Passer », then the priority
+   of the Artefact card);
+   every phase revealed, « Fin du cycle » in its place.
    In the game page, and alone in its detached window. *@
 
 <section class="panel offblock-panel">
@@ -96,7 +99,7 @@
                                     if (CardDecks.Artifact(id) is not { } artifact) continue;
                                     var cid = id;
                                     <figure class="offblock-card planned" title="@CardDecks.Title(artifact)">
-                                        <img class="card-zoom" src="@Src(CardDecks.Image(artifact.Id))" alt="" loading="lazy" draggable="false" />
+                                        <img class="card-zoom" src="@Src(CardDecks.Image(artifact.Id))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(artifact.Id)))" alt="" loading="lazy" draggable="false" />
                                         <figcaption>@L.Ui("online.offblock.indra") · @artifact.Name</figcaption>
                                         @if (CanAct)
                                         {
@@ -116,7 +119,7 @@
             </div>
 
             <div class="offblock-board">
-                @foreach (var (seat, index) in SeatsOpponentFirst.Select((s, i) => (s, i)))
+                @foreach (var (seat, index) in SeatsMeFirst.Select((s, i) => (s, i)))
                 {
                     var mine = seat == View.Me;
                     <span class="offblock-board-name">
@@ -139,7 +142,7 @@
                             var revealed = slot < planning.Phase;       // its phase revealed: seen by the opponent
                             var title = (card is null ? L.Ui("online.offblock.slotN", slot + 1) : L.Ui("online.offblock.takeBack"))
                                 + (revealed ? $" · {L.Ui("online.offblock.visible")}" : "");
-                            <div class="offblock-drop @(moving is not null ? "allowed" : null) @(revealed ? "revealed" : null)"
+                            <div class="offblock-drop @(moving is not null ? "allowed" : null) @(revealed ? "revealed" : null) @Outcome(planning, seat, slot)"
                                  @ondragover:preventDefault @ondrop="() => DropAsync(slot)" @onclick="() => SlotClickAsync(slot)"
                                  title="@title">
                                 @if (card is not null)
@@ -155,7 +158,7 @@
                         }
                         else if (card is not null)
                         {
-                            <div class="offblock-drop @(mine && slot >= planning.Phase ? "unrevealed" : null)">@PlannedCard(card)</div>
+                            <div class="offblock-drop @(mine && slot >= planning.Phase ? "unrevealed" : null) @Outcome(planning, seat, slot)">@PlannedCard(card)</div>
                         }
                         else
                         {
@@ -167,12 +170,13 @@
                             </div>
                         }
                     }
-                }
-                @if (planning.Phase > 0)
-                {
-                    @for (var p = 0; p < PlanningRules.Slots; p++)
+                    @if (index == 0)
                     {
-                        <span class="offblock-verdict">@Verdict(planning, p)</span>
+                        @* Between the two rows: who is active at each phase revealed, or a tie (a Mécanisme). *@
+                        @for (var p = 0; p < PlanningRules.Slots; p++)
+                        {
+                            @VerdictCell(planning, p)
+                        }
                     }
                 }
             </div>
@@ -182,14 +186,22 @@
     @if (planning is not null)
     {
         <div class="online-inline">
-            @if (CanAct && planning.Phase < PlanningRules.Slots)
+            @if (planning.Phase >= PlanningRules.Slots)
             {
-                <button class="btn small primary" type="button" disabled="@(!planning.Complete.All(c => c))"
-                        title="@L.Ui("online.offblock.reveal.title")" @onclick="() => Send(new(OnlineCommandType.RevealPhase))">
-                    👁 @L.Ui("online.offblock.reveal", planning.Phase + 1)
-                </button>
+                @* Every phase revealed: the end of the cycle in its place. *@
+                <EndCycleButton View="View" Send="Send" Small="true" />
             }
-            <span class="hint">@Readiness(planning)</span>
+            else
+            {
+                @if (CanAct)
+                {
+                    <button class="btn small primary" type="button" disabled="@(!planning.Complete.All(c => c))"
+                            title="@L.Ui("online.offblock.reveal.title")" @onclick="() => Send(new(OnlineCommandType.RevealPhase))">
+                        👁 @L.Ui("online.offblock.reveal", planning.Phase + 1)
+                    </button>
+                }
+                <span class="hint">@Readiness(planning)</span>
+            }
         </div>
     }
 </section>
@@ -270,16 +282,78 @@
     // Saved as it goes (an incomplete planning is allowed; complete, it is ready).
     private Task SendDraftAsync() => Send(new(OnlineCommandType.SetPlanning, Decks: Draft(View.Planning!).ToList()));
 
-    private string Verdict(OnlinePlanningView planning, int phase)
+    // ---- Outcome of a phase revealed: the priority to the higher rank; equal ranks, a Mécanisme
+    //      (drawn or passed), then the priority of the Artefact card (Priorities) ----
+
+    private static (int A, int B) Ranks(OnlinePlanningView planning, int phase) =>
+        (planning.Ranks[0].ElementAtOrDefault(phase), planning.Ranks[1].ElementAtOrDefault(phase));
+
+    private static bool Tie(OnlinePlanningView planning, int phase) => Ranks(planning, phase) is var (a, b) && a == b;
+
+    // A tie whose Mécanisme is still to draw or pass: the last phase revealed, not resolved.
+    private static bool Pending(OnlinePlanningView planning, int phase) =>
+        phase == planning.Phase - 1 && Tie(planning, phase) && planning.Priorities.ElementAtOrDefault(phase) is null;
+
+    // The seat with the priority at a phase revealed: the higher rank; a tie, its Artefact card's player
+    // (null: not resolved, or the card's number unknown).
+    private int? PrioritySeat(OnlinePlanningView planning, int phase)
     {
-        if (phase >= planning.Phase) return "";
-        var (a, b) = (planning.Ranks[0].ElementAtOrDefault(phase), planning.Ranks[1].ElementAtOrDefault(phase));
-        return a == b ? L.Ui("online.offblock.tie") : L.Ui("online.offblock.active", View.Seats[a > b ? 0 : 1].Name);
+        var (a, b) = Ranks(planning, phase);
+        if (a != b) return a > b ? 0 : 1;
+        return CardDecks.Artifact(planning.Priorities.ElementAtOrDefault(phase))?.Priority is { } player ? View.SeatOfPlayer(player) : null;
     }
 
-    // The player's seat first (the ministries), or last (the planning, as on the table: the opponent in front).
+    // Class of a seat's slot once its phase is revealed: the priority's card outlined gold; a tie not
+    // resolved in rust, pulsing while pending.
+    private string? Outcome(OnlinePlanningView planning, int seat, int phase)
+    {
+        if (phase >= planning.Phase) return null;
+        if (PrioritySeat(planning, phase) is { } prio) return prio == seat ? "active" : null;
+        return Tie(planning, phase) ? Pending(planning, phase) ? "tie pending" : "tie" : null;
+    }
+
+    // Under a phase, between the two rows: « Prio : X »; a tie, two gears meshing (turning while
+    // pending, with « Mécanisme » and « Passer » for the players), then « Prio : X » from its card.
+    private RenderFragment VerdictCell(OnlinePlanningView planning, int phase) => __builder =>
+    {
+        if (phase >= planning.Phase)
+        {
+            <span class="offblock-verdict"></span>
+            return;
+        }
+        var prio = PrioritySeat(planning, phase) is { } s ? View.Seats[s].Name : "?";
+        if (!Tie(planning, phase))
+        {
+            <span class="offblock-verdict">@L.Ui("online.offblock.prio", prio)</span>
+            return;
+        }
+        var pending = Pending(planning, phase);
+        <span class="offblock-verdict tie @(pending ? "pending" : null)">
+            <span class="offblock-gears" title="@L.Ui("online.offblock.tie")"><span>&#x2699;&#xFE0E;</span><span>&#x2699;&#xFE0E;</span></span>
+            @if (pending)
+            {
+                @if (CanAct)
+                {
+                    <span class="offblock-tie-actions">
+                        @if (View.Agenda?.Artifact is not null)
+                        {
+                            <button class="btn small primary" type="button" title="@L.Ui("online.offblock.mechanism.title")"
+                                    @onclick="() => Send(new(OnlineCommandType.Mechanism))">@L.Ui("online.offblock.mechanism")</button>
+                        }
+                        <button class="btn small" type="button" title="@L.Ui("online.offblock.pass.title")"
+                                @onclick="() => Send(new(OnlineCommandType.PassMechanism))">@L.Ui("online.offblock.pass")</button>
+                    </span>
+                }
+            }
+            else if (planning.Priorities.ElementAtOrDefault(phase) is not null)
+            {
+                @L.Ui("online.offblock.prio", prio)
+            }
+        </span>
+    };
+
+    // The player's seat first (the ministries, the planning); a spectator: the first seat first.
     private IEnumerable<int> SeatsMeFirst => View.Me is 1 ? [1, 0] : [0, 1];
-    private IEnumerable<int> SeatsOpponentFirst => View.Me is 0 ? [1, 0] : [0, 1];
 
     // What a ministry does (its card's text), for the hover texts.
     private static string? MinistryText(string id) => CardDecks.Ministry(id) is { } m ? CardDecks.Text(m) : null;
@@ -301,6 +375,7 @@
         // The escorted Kadlec of « Le Cartographe » (a scenario's cog): « (escorté) », not to be confused with the other one.
         ["act", var cog] => Catalog.CogById(cog) is { } c ? (c.Scenario ? L.Ui("online.escorted", L.CogName(c).Text) : L.CogName(c).Text) : cog,
         ["min", var id] => CardDecks.Ministry(id) is { } m ? MinistryName(m) : id,
+        ["prop", CardDecks.SurNosVies] => Catalog.EquipmentById(CardDecks.SurNosVies) is { } e ? L.EquipmentName(e).Text : L.Ui("online.offblock.propaganda", 1),
         ["prop", var n] => L.Ui("online.offblock.propaganda", n),
         _ => card,
     };
@@ -315,13 +390,13 @@
         {
             ["act", var cog] => CardDecks.Activation(cog),
             ["min", var id] => CardDecks.Image(id),
-            ["prop", var n] => CardDecks.Propaganda((int.Parse(n) - 1) % CardDecks.PropagandaImages + 1),
+            ["prop", var n] => CardDecks.PropagandaImage(n),
             _ => null,
         };
         <figure class="offblock-card planned @(parts is ["act", var escorted] && Catalog.CogById(escorted)?.Scenario == true ? "escort" : null)" title="@CardTitle(card)">
             @if (image is not null && !_missing.Contains(image))
             {
-                <img class="card-zoom" src="@Src(image)" alt="" loading="lazy" draggable="false" @onerror="() => _missing.Add(image)" />
+                <img class="card-zoom" src="@Src(image)" data-zoom="@Src(CardDecks.Zoom(image))" alt="" loading="lazy" draggable="false" @onerror="() => _missing.Add(image)" />
             }
             <figcaption>@CardName(card)</figcaption>
         </figure>
@@ -340,7 +415,7 @@
         if (CardDecks.Ministry(id) is not { } card) return;
         var title = $"{MinistryName(card)}{(spent ? $" · {L.Ui("online.offblock.spent")}" : "")} — {CardDecks.Text(card)}";
         <figure class="offblock-card ministry @(spent ? "spent" : null)" title="@title">
-            <img class="card-zoom" src="@Src(CardDecks.Image(card.Id))" alt="@card.Name" loading="lazy" />
+            <img class="card-zoom" src="@Src(CardDecks.Image(card.Id))" data-zoom="@Src(CardDecks.Zoom(CardDecks.Image(card.Id)))" alt="@card.Name" loading="lazy" />
         </figure>
     };
 

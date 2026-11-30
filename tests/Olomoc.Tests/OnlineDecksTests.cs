@@ -21,7 +21,7 @@ public class OnlineDecksTests
     }
 
     [Fact]
-    public void Decks_as_printed_two_ministry_decks_of_9_two_artefact_decks_of_12()
+    public async Task Decks_as_printed_two_ministry_decks_of_9_two_artefact_decks_of_12()
     {
         foreach (var deck in Decks.Ministries)
         {
@@ -40,11 +40,16 @@ public class OnlineDecksTests
             Assert.All(cards, id => Assert.False(string.IsNullOrWhiteSpace(CardDecks.Text(CardDecks.Artifact(id)!)), id));
         }
         Assert.Equal(2, CardDecks.Artifact("rogue-2")!.Priority);
-        // Every image named exists (imported from the module).
+        // Every image named exists, with its big copy (imported by tools/CardImport): the cards, the
+        // activation card of each cog of the catalog, the propaganda cards (« Sur nos vies » too).
         var images = CardDecks.Ministries.Select(m => CardDecks.Image(m.Id))
             .Concat(CardDecks.Artifacts.Where(a => a.Source is not null).Select(a => CardDecks.Image(a.Id)))
-            .Concat(CardDecks.Hostiles.SelectMany(h => new[] { CardDecks.Front(h), CardDecks.Back(h) }));
-        Assert.All(images, image => Assert.True(File.Exists(Path.Combine(AppData.WwwRoot, image)), image));
+            .Concat(CardDecks.Hostiles.SelectMany(h => new[] { CardDecks.Front(h), CardDecks.Back(h) }))
+            .Concat((await AppData.GetAsync()).Catalog.Catalog.Cogs.Select(c => CardDecks.Activation(c.Id)))
+            .Concat(Enumerable.Range(1, CardDecks.PropagandaImages).Select(CardDecks.Propaganda))
+            .Append(CardDecks.PropagandaImage(CardDecks.SurNosVies))
+            .ToList();
+        Assert.All(images.Concat(images.Select(CardDecks.Zoom)), image => Assert.True(File.Exists(Path.Combine(AppData.WwwRoot, image)), image));
     }
 
     [Fact]

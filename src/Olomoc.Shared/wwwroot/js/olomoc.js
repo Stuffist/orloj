@@ -96,7 +96,9 @@ if ("serviceWorker" in navigator) {
 
 // Cards bigger when hovered (img.card-zoom): one enlarged copy, fixed beside the card and kept on
 // screen, in the full-screen element when there is one (outside it, nothing shows). Fixed, it is
-// not clipped by a scrolling column as a scaled image would be. Mouse only (a tap acts on the card).
+// not clipped by a scrolling column as a scaled image would be. Its image: the card's data-zoom
+// (bigger, loaded only then; the card's own image meanwhile), else the card's. Mouse only (a tap
+// acts on the card).
 (() => {
     const width = 23.4;                     // rem: the hostiles' profiles at a readable size
     const margin = 8;                       // px from the edges of the screen and from the card
@@ -104,6 +106,7 @@ if ("serviceWorker" in navigator) {
     // The shown card changing image (a hostile turned over by a click): the enlarged copy follows.
     const follow = new MutationObserver(() => { if (shown) show(shown); });
 
+    const bigOf = card => new URL(card.dataset.zoom || card.src, document.baseURI).href;
     const hide = () => { if (zoom) zoom.style.display = "none"; shown = null; follow.disconnect(); };
     const place = card => {
         if (!zoom.naturalWidth) return;
@@ -128,11 +131,17 @@ if ("serviceWorker" in navigator) {
         const host = document.fullscreenElement || document.body;
         if (zoom.parentNode !== host) host.appendChild(zoom);
         const other = shown !== card;
-        if (other) { follow.disconnect(); follow.observe(card, { attributes: true, attributeFilter: ["src"] }); }
+        if (other) { follow.disconnect(); follow.observe(card, { attributes: true, attributeFilter: ["src", "data-zoom"] }); }
         shown = card;
-        if (zoom.src === card.src) { place(card); return; }
-        if (other) zoom.style.display = "none";      // the same card: its old side until the new one is loaded
-        zoom.src = card.src;
+        const big = bigOf(card);
+        if (zoom.src === big) { place(card); return; }
+        // Another card: its own image at once (already loaded), enlarged. The same card turned over:
+        // its old side. Then the big image, once loaded.
+        if (other) zoom.src = card.src;
+        if (zoom.complete && zoom.naturalWidth) place(card);     // already there (a load event may not come)
+        const loader = new Image();
+        loader.onload = () => { if (shown === card && bigOf(card) === big) zoom.src = big; };
+        loader.src = big;
     };
 
     document.addEventListener("pointerover", e => {

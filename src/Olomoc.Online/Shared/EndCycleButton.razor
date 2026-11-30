@@ -1,0 +1,25 @@
+@inject LocalizationService L
+
+@* « Fin du cycle N » (or of the game), pressed again to cancel, and who is waiting for whom: under
+   the sides (CampsPanel) and, once every phase is revealed, under the planning (OffBlockPanel). For a
+   player, in the cycles, the game not over. *@
+
+@if (View.Mine is { } mine && View.Step == OnlineStep.Cycle && !View.Over)
+{
+    <button class="btn @(Small ? "small" : null) @(mine.EndCycleReady ? null : "primary")" type="button" aria-pressed="@mine.EndCycleReady"
+            title="@L.Ui("play.endCycle.title")"
+            @onclick="() => Send(new(OnlineCommandType.SetEndCycle, Flag: !mine.EndCycleReady))">
+        @(mine.EndCycleReady ? L.Ui("online.endCycle.cancel") : L.Ui(View.Cycle >= GameSession.Cycles ? "play.endGame" : "play.endCycle", View.Cycle))
+    </button>
+    <span class="hint">
+        @(mine.EndCycleReady ? L.Ui("online.endCycle.waiting", View.Other?.Name ?? "")
+          : View.Other?.EndCycleReady == true ? L.Ui("online.endCycle.otherReady", View.Other.Name) : null)
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public OnlineView View { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
+    /// <summary>A small button (under the planning).</summary>
+    [Parameter] public bool Small { get; set; }
+}
