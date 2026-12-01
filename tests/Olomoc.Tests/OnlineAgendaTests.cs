@@ -40,6 +40,19 @@ public class OnlineAgendaTests
         Assert.Equal((0.0, 0.0), (AgendaSetups.OnMat(new("secret", 0, 0)).X - half, AgendaSetups.OnMat(new("secret", 0, 0)).Y - half));
     }
 
+    [Fact]
+    public void The_objectives_go_on_the_marks_of_the_mats_and_the_median_is_between_the_camps()
+    {
+        // Printed on both mats (Mez, Karst): the centre, 2 on the horizontal median, 4 on the diagonals.
+        var (m, d) = (AgendaSetups.M, AgendaSetups.D);
+        (double, double)[] marks = [(0, 0), (-m, 0), (m, 0), (-d, -d), (d, -d), (-d, d), (d, d)];
+        foreach (var setup in AgendaSetups.All.Where(a => a.Id != "QUANTAR_BATTERIES"))      // the batteries: put down freely
+            foreach (var variant in setup.Variants)
+                Assert.All(variant.Elements, e => Assert.Contains((e.X, e.Y), marks));
+        // Players from bottom to top: nothing on the vertical median, near a deployment edge.
+        Assert.DoesNotContain(AgendaSetups.All.SelectMany(a => a.Variants).SelectMany(v => v.Elements), e => e.X == 0 && Math.Abs(e.Y) > 4);
+    }
+
     // « Placer + distribuer » by P1 (Bo), the decks chosen.
     private static async Task<OnlineGame> SetUp(string agenda, string? variant)
     {
