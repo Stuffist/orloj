@@ -936,12 +936,16 @@ else
     private (double X, double Y) Clear(PieceKind kind, string @ref, double x, double y, int rotation, int? self = null)
     {
         if (!TableGeometry.IsBlocked(kind, @ref) || View.Table is not { } table) return (x, y);
-        var obstacles = OnBoard(table).Where(p => p.Id != self && TableGeometry.Blocks(kind, @ref, p))
+        var blocking = OnBoard(table).Where(p => p.Id != self && TableGeometry.Blocks(kind, @ref, p)).ToList();
+        var obstacles = blocking.Where(HasBase)
             .Select(p => { var (ox, oy, _) = At(p); return new TableGeometry.Disc(ox, oy, Radius(p)); }).ToList();
-        if (obstacles.Count == 0) return (x, y);
+        var templates = blocking.Where(p => p.Kind == PieceKind.Template)
+            .Select(p => (Piece: p, Shape: Files.Manifest.Template(p.Ref))).Where(t => t.Shape is not null)
+            .Select(t => { var (tx, ty, tr) = At(t.Piece); return new TableGeometry.Capsule(tx, ty, tr, t.Shape!.Length, t.Shape.Width); }).ToList();
+        if (obstacles.Count + templates.Count == 0) return (x, y);
         var (cx, cy) = kind == PieceKind.Template
             ? Files.Manifest.Template(@ref) is { } t ? TableGeometry.ClearCapsule(x, y, rotation, t.Length, t.Width, obstacles) : (x, y)
-            : TableGeometry.ClearBase(x, y, Radius(new TablePiece { Kind = kind, Ref = @ref }), obstacles);
+            : TableGeometry.ClearBase(x, y, Radius(new TablePiece { Kind = kind, Ref = @ref }), obstacles, templates);
         return (cx, cy) == (x, y) ? (x, y) : (Math.Round(cx, 1), Math.Round(cy, 1));
     }
 

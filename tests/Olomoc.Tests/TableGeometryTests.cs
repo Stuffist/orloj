@@ -56,13 +56,32 @@ public class TableGeometryTests
 
         // Objectives: for the miniatures (cogs, hostiles) and the templates.
         Assert.All([cog, rogue, gargoyle, template], p => Assert.True(Stops(p, objective) && Stops(p, colored)));
-        // Miniatures: for one another (hostiles included), not for a template (its magnet makes it touch them).
+        // Miniatures: for one another (hostiles included); templates stop miniatures, not the other way
+        // round (a template is laid against them: its magnet).
         Assert.True(Stops(cog, Piece(PieceKind.Cog, "2R08")));
         Assert.True(Stops(cog, rogue) && Stops(rogue, cog) && Stops(gargoyle, rogue));
-        Assert.False(Stops(template, cog));
+        Assert.True(Stops(cog, template) && Stops(rogue, template));
+        Assert.False(Stops(template, cog) || Stops(template, Piece(PieceKind.Template, "push")));
         // Free: equipment tokens, other markers, objectives themselves; over them, nothing is stopped.
-        Assert.All([gear, polisec, objective], p => Assert.False(Stops(p, objective) || Stops(p, cog)));
-        Assert.False(Stops(cog, gear) || Stops(cog, polisec) || Stops(cog, template));
+        Assert.All([gear, polisec, objective], p => Assert.False(Stops(p, objective) || Stops(p, cog) || Stops(p, template)));
+        Assert.False(Stops(cog, gear) || Stops(cog, polisec));
+    }
+
+    [Fact]
+    public void A_cog_never_ends_over_a_template_even_pushed_by_another_cog()
+    {
+        // The move template upright, its axis on x = 200, from y = 136.2 to 263.8 (ends of the segment).
+        var template = new Capsule(200, 200, 0, 152.4, 25.4);
+        double Gap((double X, double Y) p) => Math.Abs(p.X - 200) - 12.7 - 15;          // along the template's side
+        // Dropped over it: out by its closest side.
+        var over = ClearBase(205, 200, 15, [], [template]);
+        Assert.Equal((227.7, 200), (Math.Round(over.X, 3), Math.Round(over.Y, 3)));
+        // Against its side (its magnet), where another cog already is: slides along the side, touching both.
+        var cog = new Disc(227.7, 200, 15);
+        var wedged = ClearBase(226, 205, 15, [cog], [template]);
+        Assert.InRange(Gap(wedged), -Tolerance, Tolerance);
+        Assert.InRange(Distance(wedged, (cog.X, cog.Y)), 30 - Tolerance, 30 + Tolerance);
+        Assert.True(wedged.Y > 200);                                                      // on the side it came from
     }
 
     [Fact]

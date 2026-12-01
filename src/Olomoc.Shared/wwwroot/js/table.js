@@ -313,18 +313,29 @@ window.olomocTable = {
         const selector = self.hasAttribute("data-radius") ? "[data-obstacle]" : "[data-obstacle=objective]";
         const obstacles = [...t.svg.querySelectorAll(selector)].filter(el => el !== self)
             .map(el => { const [ox, oy] = T._at(el); return { x: ox, y: oy, r: +el.getAttribute("data-radius") }; });
-        if (!obstacles.length) return [x, y];
         if (self.hasAttribute("data-radius")) {
+            // A miniature: the objectives and the other miniatures, and the templates ([data-capsule]),
+            // each one widened by its radius: the points within R of a segment A–B (A = B: a disc).
             const r = +self.getAttribute("data-radius");
-            const free = ([px, py]) => obstacles.every(o => Math.hypot(px - o.x, py - o.y) >= o.r + r - tolerance);
+            const shapes = obstacles.map(o => ({ ax: o.x, ay: o.y, bx: o.x, by: o.y, R: o.r + r }));
+            for (const el of t.svg.querySelectorAll("[data-capsule]")) {
+                const [cx, cy] = T._at(el), c = T._capsule(el, cx, cy, +(el.getAttribute("data-rotate") || 0));
+                shapes.push({ ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, R: c.R + r });
+            }
+            const closest = (s, px, py) => T._closest({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }, px, py);
+            const free = ([px, py]) => shapes.every(s => { const q = closest(s, px, py); return Math.hypot(px - q.x, py - q.y) >= s.R - tolerance; });
             if (free([x, y])) return [x, y];
-            const candidates = obstacles.map(o => {
-                const d = Math.hypot(x - o.x, y - o.y), [ux, uy] = d > 1e-6 ? [(x - o.x) / d, (y - o.y) / d] : [0, -1];
-                return [o.x + ux * (o.r + r), o.y + uy * (o.r + r)];
+            // The places touching one (the closest), or two (where their outlines cross).
+            const candidates = shapes.map(s => {
+                const q = closest(s, x, y), d = Math.hypot(x - q.x, y - q.y), l = Math.hypot(s.bx - s.ax, s.by - s.ay);
+                const [ux, uy] = d > 1e-6 ? [(x - q.x) / d, (y - q.y) / d] : l > 1e-6 ? [-(s.by - s.ay) / l, (s.bx - s.ax) / l] : [0, -1];
+                return [q.x + ux * s.R, q.y + uy * s.R];
             });
-            for (let i = 0; i < obstacles.length; i++)
-                for (let j = i + 1; j < obstacles.length; j++)
-                    candidates.push(...T._crossings(obstacles[i], obstacles[i].r + r, obstacles[j], obstacles[j].r + r));
+            for (let i = 0; i < shapes.length; i++)
+                for (let j = i + 1; j < shapes.length; j++)
+                    for (const a of T._outline(shapes[i]))
+                        for (const b of T._outline(shapes[j]))
+                            candidates.push(...T._cross(a, b));
             const best = candidates.filter(free).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
             return best || candidates[0];
         }
@@ -344,13 +355,39 @@ window.olomocTable = {
         return [x, y];
     },
 
-    // The points where the circles (a, ra) and (b, rb) cross: none, or two.
-    _crossings(a, ra, b, rb) {
-        const d = Math.hypot(b.x - a.x, b.y - a.y);
-        if (d < 1e-6 || d > ra + rb || d < Math.abs(ra - rb)) return [];
-        const along = (ra * ra - rb * rb + d * d) / (2 * d), h = Math.sqrt(Math.max(0, ra * ra - along * along));
-        const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, mx = a.x + ux * along, my = a.y + uy * along;
-        return [[mx - uy * h, my + ux * h], [mx + uy * h, my - ux * h]];
+    // The outline of a widened shape: a circle (a disc), or its two end circles and two straight sides
+    // (a template). A circle: { x, y, r }; a side: { x1, y1, x2, y2 }.
+    _outline(s) {
+        const l = Math.hypot(s.bx - s.ax, s.by - s.ay);
+        if (l < 1e-6) return [{ x: s.ax, y: s.ay, r: s.R }];
+        const nx = -(s.by - s.ay) / l * s.R, ny = (s.bx - s.ax) / l * s.R;
+        return [{ x: s.ax, y: s.ay, r: s.R }, { x: s.bx, y: s.by, r: s.R },
+            { x1: s.ax + nx, y1: s.ay + ny, x2: s.bx + nx, y2: s.by + ny }, { x1: s.ax - nx, y1: s.ay - ny, x2: s.bx - nx, y2: s.by - ny }];
+    },
+
+    // Where two pieces of outline cross (as TableGeometry.Crossings).
+    _cross(a, b) {
+        if (a.r !== undefined && b.r !== undefined) {
+            const d = Math.hypot(b.x - a.x, b.y - a.y);
+            if (d < 1e-6 || d > a.r + b.r || d < Math.abs(a.r - b.r)) return [];
+            const along = (a.r * a.r - b.r * b.r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a.r * a.r - along * along));
+            const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, mx = a.x + ux * along, my = a.y + uy * along;
+            return [[mx - uy * h, my + ux * h], [mx + uy * h, my - ux * h]];
+        }
+        if (a.r === undefined && b.r !== undefined) [a, b] = [b, a];
+        if (a.r !== undefined) {
+            // A circle and a side.
+            const dx = b.x2 - b.x1, dy = b.y2 - b.y1, fx = b.x1 - a.x, fy = b.y1 - a.y;
+            const qa = dx * dx + dy * dy, qb = 2 * (fx * dx + fy * dy), qc = fx * fx + fy * fy - a.r * a.r, delta = qb * qb - 4 * qa * qc;
+            if (qa < 1e-12 || delta < 0) return [];
+            return [(-qb - Math.sqrt(delta)) / (2 * qa), (-qb + Math.sqrt(delta)) / (2 * qa)]
+                .filter(t => t >= 0 && t <= 1).map(t => [b.x1 + t * dx, b.y1 + t * dy]);
+        }
+        // Two sides.
+        const rx = a.x2 - a.x1, ry = a.y2 - a.y1, sx = b.x2 - b.x1, sy = b.y2 - b.y1, cross = rx * sy - ry * sx;
+        if (Math.abs(cross) < 1e-9) return [];
+        const qx = b.x1 - a.x1, qy = b.y1 - a.y1, t = (qx * sy - qy * sx) / cross, u = (qx * ry - qy * rx) / cross;
+        return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [[a.x1 + t * rx, a.y1 + t * ry]] : [];
     },
 
     // Line from the press to the pointer, with its length in inches (the exact figures: Measured). As soon
