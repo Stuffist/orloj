@@ -782,6 +782,13 @@ connection.
     the edges), the template moves without turning until its closest point touches it; a base dropped
     near a magnetic template comes to touch it at that place. Shown while dragging (`js/table.js`:
     a template is a capsule, its contact with a round base is exact). Placement stays free otherwise.
+  - **No overlapping**: nothing goes over an objective marker (miniatures, movement templates), and
+    miniatures (cogs, hostiles: Rogue, Parasite, the Gargoyle) not over one another. A piece put down
+    over one (dragged, placed, pasted, moved by the arrows, turned) is moved without turning to touch
+    it: a base to the closest place touching one obstacle, or two when wedged between them, a template
+    pushed out of each objective (it may touch miniatures: its magnet). While dragging it slides around
+    them (`js/table.js`; the same geometry in `TableGeometry` for the rest). Equipment tokens, other
+    markers and terrain stay free; the server does not check it (free play).
   - **Keyboard** (outside the text fields), on the selected piece: arrows move it by 0.1″ (Shift:
     1″; sent once the keys stop for a moment), Ctrl+arrows turn terrain and templates by 5° (Shift:
     15°), 1 to 9 toggle its ranges (0 removes them), Ctrl+C then Ctrl+V paste a copy half an inch

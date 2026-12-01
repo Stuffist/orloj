@@ -7,6 +7,9 @@
 //   one ([data-handle], front or back, in a [data-handles-for] group above the bases) to rotate it. A magnetic template ([data-magnet]) dropped near a base
 //   ([data-radius]) comes to touch it; a base dropped near a magnetic template comes to touch it;
 //   shown while dragging;
+// - a miniature's base or a template ([data-blocked]) never goes over an objective, nor a miniature
+//   over another ([data-obstacle]): it slides around them, touching them (the same geometry as
+//   TableGeometry, for the other ways to put down);
 // - press on the board: Clicked(x, y) (placing a piece, deselecting); with the ruler, the distance
 //   from the press to the pointer is drawn until the next press;
 // - drag on the board (no ruler): pan; Ctrl+wheel (a touchpad's pinch too) or zoom(): zoom; the wheel
@@ -83,7 +86,7 @@ window.olomocTable = {
                 // template stays against the base it touches.
                 const p = point(e), r = t.turn;
                 r.rotate = Math.round(Math.atan2(p.x - r.cx, -(p.y - r.cy)) * 180 / Math.PI) + (r.back ? 180 : 0);
-                [r.x, r.y] = T._snapTemplate(t, r.piece, r.cx, r.cy, r.rotate);
+                [r.x, r.y] = T._clear(t, r.piece, ...T._snapTemplate(t, r.piece, r.cx, r.cy, r.rotate), r.rotate);
                 const transform = `translate(${r.x} ${r.y}) rotate(${r.rotate})`;
                 r.piece.setAttribute("transform", transform);
                 r.handles.setAttribute("transform", transform);
@@ -96,6 +99,7 @@ window.olomocTable = {
                 d.px = x; d.py = y;                     // before the magnet: turned by the wheel, it snaps again
                 if (d.piece.hasAttribute("data-radius")) [x, y] = T._snapBase(t, d.piece, x, y, +d.piece.getAttribute("data-radius"));
                 else if (d.piece.hasAttribute("data-magnet")) [x, y] = T._snapTemplate(t, d.piece, x, y, d.rotate);
+                [x, y] = T._clear(t, d.piece, x, y, d.rotate);
                 d.x = x; d.y = y;
                 d.piece.setAttribute("transform", `translate(${x} ${y}) rotate(${d.rotate})`);
             } else if (t.measure) {
@@ -150,7 +154,7 @@ window.olomocTable = {
                 t.notches -= steps;
                 d.rotate += steps * (e.shiftKey ? 15 : 5);
                 d.turned = true;
-                [d.x, d.y] = d.piece.hasAttribute("data-magnet") ? T._snapTemplate(t, d.piece, d.px, d.py, d.rotate) : [d.px, d.py];
+                [d.x, d.y] = T._clear(t, d.piece, ...(d.piece.hasAttribute("data-magnet") ? T._snapTemplate(t, d.piece, d.px, d.py, d.rotate) : [d.px, d.py]), d.rotate);
                 d.piece.setAttribute("transform", `translate(${d.x} ${d.y}) rotate(${d.rotate})`);
             } else if (e.ctrlKey || e.metaKey) {
                 // Zoom, rather than the page's: a notch about 15 %; a touchpad's pinch by its small steps.
@@ -296,6 +300,94 @@ window.olomocTable = {
             if (gap < T.snap && (!best || Math.abs(gap) < best.gap)) best = { gap: Math.abs(gap), x: x + u.x * gap, y: y + u.y * gap };
         }
         return best ? [best.x, best.y] : [x, y];
+    },
+
+    // A miniature's base or a template ([data-blocked]) at (x, y, rotate): where it is, or, over
+    // obstacles, moved without turning to touch them: objectives ([data-obstacle=objective]) for both,
+    // other miniatures ([data-obstacle=miniature]: cogs, hostiles) for a miniature. A base: the closest
+    // place touching one (pushed out from its centre; right on it: up) or two (wedged between them),
+    // overlapping none; a template: pushed out of each in turn. As TableGeometry.ClearBase / ClearCapsule.
+    _clear(t, self, x, y, rotate) {
+        const T = window.olomocTable, tolerance = 0.1;
+        if (!self.hasAttribute("data-blocked")) return [x, y];
+        const selector = self.hasAttribute("data-radius") ? "[data-obstacle]" : "[data-obstacle=objective]";
+        const obstacles = [...t.svg.querySelectorAll(selector)].filter(el => el !== self)
+            .map(el => { const [ox, oy] = T._at(el); return { x: ox, y: oy, r: +el.getAttribute("data-radius") }; });
+        if (self.hasAttribute("data-radius")) {
+            // A miniature: the objectives and the other miniatures, and the templates ([data-capsule]),
+            // each one widened by its radius: the points within R of a segment A–B (A = B: a disc).
+            const r = +self.getAttribute("data-radius");
+            const shapes = obstacles.map(o => ({ ax: o.x, ay: o.y, bx: o.x, by: o.y, R: o.r + r }));
+            for (const el of t.svg.querySelectorAll("[data-capsule]")) {
+                const [cx, cy] = T._at(el), c = T._capsule(el, cx, cy, +(el.getAttribute("data-rotate") || 0));
+                shapes.push({ ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, R: c.R + r });
+            }
+            const closest = (s, px, py) => T._closest({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }, px, py);
+            const free = ([px, py]) => shapes.every(s => { const q = closest(s, px, py); return Math.hypot(px - q.x, py - q.y) >= s.R - tolerance; });
+            if (free([x, y])) return [x, y];
+            // The places touching one (the closest), or two (where their outlines cross).
+            const candidates = shapes.map(s => {
+                const q = closest(s, x, y), d = Math.hypot(x - q.x, y - q.y), l = Math.hypot(s.bx - s.ax, s.by - s.ay);
+                const [ux, uy] = d > 1e-6 ? [(x - q.x) / d, (y - q.y) / d] : l > 1e-6 ? [-(s.by - s.ay) / l, (s.bx - s.ax) / l] : [0, -1];
+                return [q.x + ux * s.R, q.y + uy * s.R];
+            });
+            for (let i = 0; i < shapes.length; i++)
+                for (let j = i + 1; j < shapes.length; j++)
+                    for (const a of T._outline(shapes[i]))
+                        for (const b of T._outline(shapes[j]))
+                            candidates.push(...T._cross(a, b));
+            const best = candidates.filter(free).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
+            return best || candidates[0];
+        }
+        for (let pass = 0; pass < 8; pass++) {
+            let moved = false;
+            for (const o of obstacles) {
+                const c = T._capsule(self, x, y, rotate), q = T._closest(c, o.x, o.y);
+                const vx = c.bx - c.ax, vy = c.by - c.ay, l = Math.hypot(vx, vy);
+                const d = Math.hypot(o.x - q.x, o.y - q.y), gap = d - c.R - o.r;
+                if (gap >= -tolerance) continue;
+                const [ux, uy] = d > 1e-6 ? [(o.x - q.x) / d, (o.y - q.y) / d] : l > 1e-6 ? [-vy / l, vx / l] : [0, 1];
+                x += ux * gap; y += uy * gap;
+                moved = true;
+            }
+            if (!moved) break;
+        }
+        return [x, y];
+    },
+
+    // The outline of a widened shape: a circle (a disc), or its two end circles and two straight sides
+    // (a template). A circle: { x, y, r }; a side: { x1, y1, x2, y2 }.
+    _outline(s) {
+        const l = Math.hypot(s.bx - s.ax, s.by - s.ay);
+        if (l < 1e-6) return [{ x: s.ax, y: s.ay, r: s.R }];
+        const nx = -(s.by - s.ay) / l * s.R, ny = (s.bx - s.ax) / l * s.R;
+        return [{ x: s.ax, y: s.ay, r: s.R }, { x: s.bx, y: s.by, r: s.R },
+            { x1: s.ax + nx, y1: s.ay + ny, x2: s.bx + nx, y2: s.by + ny }, { x1: s.ax - nx, y1: s.ay - ny, x2: s.bx - nx, y2: s.by - ny }];
+    },
+
+    // Where two pieces of outline cross (as TableGeometry.Crossings).
+    _cross(a, b) {
+        if (a.r !== undefined && b.r !== undefined) {
+            const d = Math.hypot(b.x - a.x, b.y - a.y);
+            if (d < 1e-6 || d > a.r + b.r || d < Math.abs(a.r - b.r)) return [];
+            const along = (a.r * a.r - b.r * b.r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a.r * a.r - along * along));
+            const ux = (b.x - a.x) / d, uy = (b.y - a.y) / d, mx = a.x + ux * along, my = a.y + uy * along;
+            return [[mx - uy * h, my + ux * h], [mx + uy * h, my - ux * h]];
+        }
+        if (a.r === undefined && b.r !== undefined) [a, b] = [b, a];
+        if (a.r !== undefined) {
+            // A circle and a side.
+            const dx = b.x2 - b.x1, dy = b.y2 - b.y1, fx = b.x1 - a.x, fy = b.y1 - a.y;
+            const qa = dx * dx + dy * dy, qb = 2 * (fx * dx + fy * dy), qc = fx * fx + fy * fy - a.r * a.r, delta = qb * qb - 4 * qa * qc;
+            if (qa < 1e-12 || delta < 0) return [];
+            return [(-qb - Math.sqrt(delta)) / (2 * qa), (-qb + Math.sqrt(delta)) / (2 * qa)]
+                .filter(t => t >= 0 && t <= 1).map(t => [b.x1 + t * dx, b.y1 + t * dy]);
+        }
+        // Two sides.
+        const rx = a.x2 - a.x1, ry = a.y2 - a.y1, sx = b.x2 - b.x1, sy = b.y2 - b.y1, cross = rx * sy - ry * sx;
+        if (Math.abs(cross) < 1e-9) return [];
+        const qx = b.x1 - a.x1, qy = b.y1 - a.y1, t = (qx * sy - qy * sx) / cross, u = (qx * ry - qy * rx) / cross;
+        return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [[a.x1 + t * rx, a.y1 + t * ry]] : [];
     },
 
     // Line from the press to the pointer, with its length in inches (the exact figures: Measured). As soon
