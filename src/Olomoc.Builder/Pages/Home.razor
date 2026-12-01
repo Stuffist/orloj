@@ -227,6 +227,8 @@ else
                                 var swap = Catalog.CogConflict(idx, c, _cogs, NullIfEmpty(_faction));
                                 var blocked = swap is { Displaced.Count: 0 };
                                 <button class="cog-option@(swap is not null && !blocked ? " swap" : null)" disabled="@blocked" @onclick="() => SelectCog(idx, c)">
+                                    <CogPortrait Id="@c.Id" />
+                                    <span class="cog-option-body">
                                     <span class="cog-option-head">
                                         <span class="cog-name">@Text(L.CogName(c))@DraftBadge(c.Published)</span>
                                         @* Factions the cog is a member of (recruitments through a card are on its details). *@
@@ -253,6 +255,7 @@ else
                                     {
                                         <span class="cog-via">@L.Ui("picker.recruitVia", L.EquipmentName(via))</span>
                                     }
+                                    </span>
                                 </button>
                             }
                         }
@@ -262,10 +265,13 @@ else
                 {
                     var current = _equipment[idx];
                     <div class="cog-card">
-                        <div>
-                            <div class="cog-name">@Text(L.CogName(cog))@DraftBadge(cog.Published)</div>
-                            <div class="cog-title">@Text(L.CogTitle(cog))</div>
-                            <div class="cog-min emblem-names">@foreach (var m in cog.Ministries) { <span class="emblem-name"><Emblem Ministry="@m" />@L.MinistryName(m)</span> }</div>
+                        <div class="cog-card-head">
+                            <CogPortrait Id="@cog.Id" Large="true" />
+                            <div>
+                                <div class="cog-name">@Text(L.CogName(cog))@DraftBadge(cog.Published)</div>
+                                <div class="cog-title">@Text(L.CogTitle(cog))</div>
+                                <div class="cog-min emblem-names">@foreach (var m in cog.Ministries) { <span class="emblem-name"><Emblem Ministry="@m" />@L.MinistryName(m)</span> }</div>
+                            </div>
                         </div>
                         @{ var fits = Catalog.FactionsOf(cog); }
                         <div class="cog-factions">

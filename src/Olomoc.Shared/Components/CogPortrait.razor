@@ -1,0 +1,23 @@
+@* Round portrait of a cog, so a player recognises it at a glance without reading its name: the
+   cog's token on the online table (data/olomoc-table.json, the same art for every language).
+   Decorative next to the name, which it never replaces. Nothing for a cog without a token
+   (a draft added in the catalog editor). *@
+@inject TableAssets Files
+
+@if (Image is { } image)
+{
+    <img class="cog-portrait@(Large ? " large" : null)" src="@($"{Olomoc.Assets.Base}{image}")"
+         alt="" aria-hidden="true" loading="lazy" decoding="async" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public bool Large { get; set; }
+
+    private string? Image => Files.Loaded ? Files.Manifest.Token(Id)?.Image : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Files.Loaded) await Files.EnsureLoadedAsync();
+    }
+}
