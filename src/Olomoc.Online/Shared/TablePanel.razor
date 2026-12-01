@@ -229,7 +229,7 @@ else
                         var (w, l) = (t.Width, t.Length);
                         <g class="tb-piece tb-template @(p.Magnet ? "magnet" : null) @(p.Id == _selected ? "selected" : null)" data-piece="@p.Id"
                            data-movable="@(Free(p) ? "" : null)" data-at="@Num(x) @Num(y)" data-rotate="@r" data-capsule="@Num(l) @Num(w)"
-                           data-magnet="@(p.Magnet ? "" : null)" transform="translate(@Num(x) @Num(y)) rotate(@r)">
+                           data-magnet="@(p.Magnet ? "" : null)" data-blocked="" transform="translate(@Num(x) @Num(y)) rotate(@r)">
                             <title>@Name(p)</title>
                             <image href="@Src(t.Image)" x="@Num(-w / 2)" y="@Num(-l / 2)" width="@Num(w)" height="@Num(l)" preserveAspectRatio="none" />
                             @if (p.Magnet)
@@ -249,6 +249,8 @@ else
                         var radius = Radius(p);
                         <g class="tb-piece tb-token @SeatClass(p) @(Out(p) ? "tb-out" : null) @(p.Id == _selected ? "selected" : null) @(Sibling(p) ? "linked" : null)"
                            data-piece="@p.Id" data-movable="@(Free(p) ? "" : null)" data-at="@Num(x) @Num(y)" data-rotate="@r" data-radius="@Num(radius)"
+                           data-blocked="@(TableGeometry.IsBlocked(p.Kind, p.Ref) ? "" : null)"
+                           data-obstacle="@(TableGeometry.IsObjective(p.Kind, p.Ref) ? "objective" : TableGeometry.IsMiniature(p.Kind, p.Ref) ? "miniature" : null)"
                            transform="translate(@Num(x) @Num(y)) rotate(@r)">
                             <title>@Name(p)</title>
                             <circle r="@Num(radius)" class="tb-base" />
@@ -843,6 +845,7 @@ else
             return;
         }
         _placing = null;
+        (x, y) = Clear(placing.Kind, placing.Ref, x, y, 0, placing.PieceId);
         if (placing.PieceId is { } id)
         {
             _local[id] = (x, y, 0);
@@ -918,8 +921,28 @@ else
     private Task RotateAsync(TablePiece p, int degrees)
     {
         var (x, y, r) = At(p);
-        _local[p.Id] = (x, y, ((r + degrees) % 360 + 360) % 360);
-        return Send(new(OnlineCommandType.MovePiece, PieceId: p.Id, Rotation: _local[p.Id].R));
+        var turned = ((r + degrees) % 360 + 360) % 360;
+        var (cx, cy) = Clear(p.Kind, p.Ref, x, y, turned, p.Id);
+        _local[p.Id] = (cx, cy, turned);
+        // Turned onto an objective: moved off it too.
+        return (cx, cy) == (x, y)
+            ? Send(new(OnlineCommandType.MovePiece, PieceId: p.Id, Rotation: turned))
+            : Send(new(OnlineCommandType.MovePiece, PieceId: p.Id, X: cx, Y: cy, Rotation: turned));
+    }
+
+    // A miniature or a template put down over an objective, or a miniature over another (placed, pasted,
+    // moved by the arrows, turned): pushed out to touch it (TableGeometry; js/table.js does the same
+    // while dragging). Self: the piece moved, if it is already on the table.
+    private (double X, double Y) Clear(PieceKind kind, string @ref, double x, double y, int rotation, int? self = null)
+    {
+        if (!TableGeometry.IsBlocked(kind, @ref) || View.Table is not { } table) return (x, y);
+        var obstacles = OnBoard(table).Where(p => p.Id != self && TableGeometry.Blocks(kind, @ref, p))
+            .Select(p => { var (ox, oy, _) = At(p); return new TableGeometry.Disc(ox, oy, Radius(p)); }).ToList();
+        if (obstacles.Count == 0) return (x, y);
+        var (cx, cy) = kind == PieceKind.Template
+            ? Files.Manifest.Template(@ref) is { } t ? TableGeometry.ClearCapsule(x, y, rotation, t.Length, t.Width, obstacles) : (x, y)
+            : TableGeometry.ClearBase(x, y, Radius(new TablePiece { Kind = kind, Ref = @ref }), obstacles);
+        return (cx, cy) == (x, y) ? (x, y) : (Math.Round(cx, 1), Math.Round(cy, 1));
     }
 
     private Task RemoveAsync(TablePiece p)
@@ -978,6 +1001,7 @@ else
                 var step = TableManifest.MmPerInch / 2;
                 var (px, py) = (Math.Clamp(c.X + step, 0, TableManifest.BoardSize), Math.Clamp(c.Y + step, 0, TableManifest.BoardSize));
                 _copied = c with { X = px, Y = py };
+                (px, py) = Clear(c.Kind, c.Ref, px, py, c.Rotation);
                 _pasted = (c.Ref, View.Table?.Pieces.Select(p => p.Id).DefaultIfEmpty(0).Max() ?? 0);
                 await Send(new(OnlineCommandType.AddPiece, c.Ref, Piece: c.Kind, X: Math.Round(px, 1), Y: Math.Round(py, 1), Rotation: c.Rotation, Side: c.Side));
                 break;
@@ -1006,6 +1030,7 @@ else
     // accepts calls).
     private void Nudge(TablePiece p, double x, double y, int rotation)
     {
+        (x, y) = Clear(p.Kind, p.Ref, x, y, rotation, p.Id);
         _local[p.Id] = (Math.Round(x, 1), Math.Round(y, 1), rotation);
         _nudged.Add(p.Id);
         _nudge?.Cancel();
