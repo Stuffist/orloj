@@ -3,9 +3,14 @@ using Olomoc.Tournaments;
 namespace Olomoc.Online;
 
 // Setup of each agenda on the mat (Recueil des agendas, Occicat, January 2026): what "Placer" puts
-// down in an online game. Positions in inches from the centre of the mat, x to the right, y down
-// (the deployment lines are the top and bottom edges). Where an agenda leaves a choice ("on one of
-// the median lines", "on one of the diagonals"), each choice is a variant.
+// down in an online game. Positions in inches from the centre of the mat, x to the right, y down.
+// The players always play from bottom to top: the deployment lines are the top and bottom edges,
+// so "the median line" is the horizontal one, between the two camps. Where an agenda leaves a
+// choice ("on one of the diagonals", "in one half"), each choice is a variant.
+//
+// The objectives go on the marks printed on both mats (manholes, tyres, targets…): the centre,
+// (±7″, 0) on the median, (±5″, ±5″) on the diagonals. The rules' "6″ from the centre" is measured
+// from base to base; with two 30 mm bases that is about 7″ from centre to centre, where the marks are.
 
 /// <summary>
 /// An element of an agenda: a marker of the table (objective marker by default, base 30 mm) or a
@@ -26,18 +31,16 @@ public sealed record AgendaSetup(string Id, IReadOnlyList<AgendaVariant> Variant
 
 public static class AgendaSetups
 {
-    // 6″ along a diagonal: 6 / √2 on each axis.
-    private const double D = 4.243;
+    // The marks of the mats: on the median (M, 0), on the diagonals (D, D) — inches from the centre.
+    public const double M = 7, D = 5;
 
     public static readonly IReadOnlyList<AgendaSetup> All =
     [
-        // 3 secrets on a median line (the centre and 6″ on each side), 2 on a diagonal at 6″ from the centre.
+        // 3 secrets on the median line (the centre and 6″ on each side), 2 on a diagonal at 6″ from the centre.
         new("PROSPECTION",
         [
-            Variant("h-rise", Secrets((-6, 0), (0, 0), (6, 0), (-D, D), (D, -D))),
-            Variant("h-fall", Secrets((-6, 0), (0, 0), (6, 0), (-D, -D), (D, D))),
-            Variant("v-rise", Secrets((0, -6), (0, 0), (0, 6), (-D, D), (D, -D))),
-            Variant("v-fall", Secrets((0, -6), (0, 0), (0, 6), (-D, -D), (D, D))),
+            Variant("h-rise", Secrets((-M, 0), (0, 0), (M, 0), (-D, D), (D, -D))),
+            Variant("h-fall", Secrets((-M, 0), (0, 0), (M, 0), (-D, -D), (D, D))),
         ]),
         // The anomaly at the centre.
         new("QUANTUM_ANOMALY", [Variant("centre", [new("anomaly", 0, 0)])]),
@@ -60,21 +63,20 @@ public static class AgendaSetups
         // The Gargoyle (base 50 mm) at the centre.
         new("GARGOYLE", [Variant("centre", [new("gargoyle", 0, 0, Ref: "gargoyle")])]),
         // Accumulator 2 at the centre, 1 on the median line at 6″ in one half, 3 and 4 on the diagonals
-        // of the other half, at 6″.
+        // of the other half, at 6″. The halves on each side of the centre along the median: left and
+        // right (each camp facing the same accumulators).
         new("PNEUMATIC_NETWORK",
         [
-            Variant("right", Accumulators((6, 0), (-D, -D), (-D, D))),
-            Variant("left", Accumulators((-6, 0), (D, -D), (D, D))),
-            Variant("top", Accumulators((0, -6), (-D, D), (D, D))),
-            Variant("bottom", Accumulators((0, 6), (-D, -D), (D, -D))),
+            Variant("right", Accumulators((M, 0), (-D, -D), (-D, D))),
+            Variant("left", Accumulators((-M, 0), (D, -D), (D, D))),
         ]),
         // Robert Kadlec joins the escort's cabal: nothing on the mat.
         new("CARTOGRAPHER", []),
         // 4 secrets as in the drawing, each one on a zone de Fiel.
         new("ALONE_IN_THE_DARK",
         [
-            Variant("drawing", Dark((-5, -5), (0, 0), (6, 0), (-D, D))),
-            Variant("mirror", Dark((5, -5), (0, 0), (-6, 0), (D, D))),
+            Variant("drawing", Dark((-D, -D), (0, 0), (M, 0), (-D, D))),
+            Variant("mirror", Dark((D, -D), (0, 0), (-M, 0), (D, D))),
         ]),
     ];
 
