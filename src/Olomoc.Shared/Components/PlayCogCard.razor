@@ -10,6 +10,7 @@
 <fieldset class="play-cog-lock" disabled="@ReadOnly">
     <header class="play-cog-head">
         <span class="rank-badge">@(new string('★', S.Rank))</span>
+        <CogPortrait Id="@Cog.Id" />
         <div class="play-cog-names">
             <span class="cog-name">@L.CogName(Cog)</span>
             <span class="cog-title">@string.Join(" + ", Carried.Select(e => L.EquipmentName(e).Text))</span>
