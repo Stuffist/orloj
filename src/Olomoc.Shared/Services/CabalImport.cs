@@ -17,7 +17,8 @@ public sealed record ImportResult(CabalExport? Cabal, IReadOnlyList<ImportIssue>
 }
 
 /// <summary>
-/// Cabal pasted or typed by hand: JSON export (<see cref="CabalExporter.FromJson"/>), or text in
+/// Cabal pasted or typed by hand: share code or link (<see cref="CabalCode"/>), JSON export
+/// (<see cref="CabalExporter.FromJson"/>), or text in
 /// the export format (builder bwaaaanegamesdb.fr): optional cabal name on the first line, then one
 /// line per cog, "COG - EQUIPMENT/BOON" or "COG" alone. Names are recognized in the current or the
 /// reference language, ignoring case, accents, spaces and the kind of dash. Faction: the given
@@ -35,6 +36,9 @@ public sealed class CabalImport(CatalogService catalog, LocalizationService l, C
             return json is null ? new(null, new[] { new ImportIssue("json") })
                 : new(json, Array.Empty<ImportIssue>(), json.Faction is { } f ? new[] { f.Code } : Array.Empty<string>());
         }
+        // A share code or link (CabalCode); a mistyped one is reported unless the text reads otherwise.
+        var code = CabalCode.TryRead(trimmed, catalog);
+        if (code?.Cabal is { } decoded) return FromCode(decoded, faction);
 
         var cogsByName = Index(catalog.Catalog.Cogs.Where(c => !c.Scenario), c => new[] { l.CogName(c).Text, l.ReferenceName(c) });
         var equipmentByName = Index(catalog.Catalog.Equipment, e => new[] { l.EquipmentName(e).Text, l.ReferenceName(e) });
@@ -60,18 +64,36 @@ public sealed class CabalImport(CatalogService catalog, LocalizationService l, C
             cogs[cog.Rank - 1] = cog;
             wanted[cog.Rank - 1] = equipment;
         }
-        if (cogs.All(c => c is null)) return new(null, issues.Prepend(new ImportIssue("noCog")).ToList());
+        if (cogs.All(c => c is null))
+            return new(null, code?.Problem is { } problem ? [new ImportIssue(problem)] : issues.Prepend(new ImportIssue("noCog")).ToList());
 
-        // Given faction, otherwise those closest to legal (the first one by default).
-        string[] factions;
-        if (faction is { Length: > 0 } && catalog.AllFactions.Any(f => f.Code == faction)) factions = new[] { faction };
-        else
-        {
-            var scores = catalog.AllFactions.Select(f => (f.Code, Issues: catalog.CheckLegality(f.Code, cogs, wanted).Issues.Count)).ToList();
-            var best = scores.Min(s => s.Issues);
-            factions = scores.Where(s => s.Issues == best).Select(s => s.Code).ToArray();
-        }
+        var factions = Factions(faction, cogs, wanted);
         return new(exporter.ToModel(name, factions[0], cogs, wanted), issues, factions);
+    }
+
+    // Given faction, otherwise those closest to legal (the first one by default).
+    private string[] Factions(string? faction, Cog?[] cogs, Equipment?[] wanted)
+    {
+        if (faction is { Length: > 0 } && catalog.AllFactions.Any(f => f.Code == faction)) return new[] { faction };
+        var scores = catalog.AllFactions.Select(f => (f.Code, Issues: catalog.CheckLegality(f.Code, cogs, wanted).Issues.Count)).ToList();
+        var best = scores.Min(s => s.Issues);
+        return scores.Where(s => s.Issues == best).Select(s => s.Code).ToArray();
+    }
+
+    // A code: its faction, unless one is given (a tournament's player); cards unknown here reported.
+    private ImportResult FromCode(CabalCode.Decoded code, string? faction)
+    {
+        var cogs = code.Cogs.Select(id => id is null ? null : catalog.CogById(id)).ToArray();
+        var wanted = code.Equipment.Select(id => id is null ? null : catalog.EquipmentById(id)).ToArray();
+        var missing = code.Cogs.Where(id => id is not null && catalog.CogById(id) is null)
+            .Concat(code.Equipment.Where(id => id is not null && catalog.EquipmentById(id) is null)).OfType<string>().ToList();
+        var issues = missing.Count == 0 ? Array.Empty<ImportIssue>() : new[] { new ImportIssue("codeMissing", string.Join(", ", missing)) };
+        string[] factions =
+            faction is { Length: > 0 } && catalog.AllFactions.Any(f => f.Code == faction) ? [faction]
+            : code.Faction is { } own ? [own]
+            : cogs.Any(c => c is not null) ? Factions(null, cogs, wanted)
+            : [];
+        return new(CabalCode.ToCabal(code with { Faction = factions.FirstOrDefault() }, catalog, l), issues, factions);
     }
 
     // Line "COG - EQUIPMENT" (the dash, spaced or not, that separates two known names: the hyphens

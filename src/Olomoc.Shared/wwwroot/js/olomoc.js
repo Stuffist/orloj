@@ -13,7 +13,8 @@ window.olomoc = {
     // Card sheet as a PNG image: white page of widthMm × heightMm at dpi dots per inch, each card
     // drawn at its position (mm). Images from the same site (otherwise the browser forbids
     // exporting the canvas).
-    async renderCards(fileName, widthMm, heightMm, dpi, cards) {
+    // title (optional): { text, y, size, left, right } in mm, as on the printed sheet (.card-sheet-title).
+    async renderCards(fileName, widthMm, heightMm, dpi, cards, title) {
         const px = mm => Math.round(mm / 25.4 * dpi);
         const canvas = Object.assign(document.createElement("canvas"), { width: px(widthMm), height: px(heightMm) });
         const ctx = canvas.getContext("2d");
@@ -27,6 +28,14 @@ window.olomoc = {
             img.src = c.src;
         })));
         cards.forEach((c, i) => ctx.drawImage(images[i], px(c.x), px(c.y), px(c.w), px(c.h)));
+        if (title) {
+            ctx.fillStyle = "#1a1a1a";
+            ctx.font = `700 ${px(title.size)}px ${getComputedStyle(document.body).fontFamily}`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            // Too long: narrowed to the cards' width.
+            ctx.fillText(title.text, px((title.left + title.right) / 2), px(title.y), px(title.right - title.left));
+        }
         const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
         const url = URL.createObjectURL(blob);
         const link = Object.assign(document.createElement("a"), { href: url, download: fileName });

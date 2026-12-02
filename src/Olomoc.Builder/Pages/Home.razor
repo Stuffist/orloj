@@ -29,13 +29,14 @@ else
     }
 
     <div class="builder-tools">
-        <button class="btn" @onclick="() => _libraryOpen = true">
+        <button class="btn" @onclick="() => { _libraryOpen = true; _importError = false; _importNotice = null; }">
             @L.Ui("library.open")
             @if (Library.Cabals.Count > 0)
             {
                 <span class="count">@Library.Cabals.Count</span>
             }
         </button>
+        <button class="btn" @onclick="() => _pasteOpen = true" title="@L.Ui("builder.paste.title")">@L.Ui("builder.paste")</button>
         @* Play mode: complete composition required; if illegal, the game follows the current composition. *@
         <button class="btn @(_cogs.Any(c => c is null) ? null : "primary")" disabled="@_cogs.Any(c => c is null)" @onclick="StartGameAsync"
                 title="@L.Ui(_cogs.Any(c => c is null) ? "play.launch.incomplete" : _legality.IsLegal ? "play.launch.intro" : "play.launch.notLegal")">
@@ -107,21 +108,38 @@ else
         {
             var content = ExportContent();
             <div class="export-actions">
-                <div class="export-modes" role="group" aria-label="@L.Ui("export.format")">
-                    <button class="@(_exportJson ? null : "active")" aria-pressed="@(!_exportJson)" @onclick="() => _exportJson = false">@L.Ui("export.text")</button>
-                    <button class="@(_exportJson ? "active" : null)" aria-pressed="@_exportJson" @onclick="() => _exportJson = true">JSON</button>
-                </div>
-                <button class="btn" @onclick="() => CopyAsync(content)">
-                    @L.Ui(_copied == content ? "export.copied" : "export.copy")
+                <button class="btn @(_shareOpen ? "primary" : null)" aria-expanded="@(_shareOpen ? "true" : "false")" @onclick="() => _shareOpen = !_shareOpen">
+                    @L.Ui("share.button")
                 </button>
-                <a class="btn" href="@DataUri(content)" download="@CabalExporter.FileName(_cabalName, _exportJson ? "json" : "txt")">
-                    @L.Ui("export.download")
-                </a>
                 <a class="btn" href="@CardsLink" target="_blank" rel="noopener" title="@L.Ui("export.cards.title")">
                     @L.Ui("export.cards")
                 </a>
             </div>
-            @* Export text collapsed: copy / download do not need it, and it would push the cogs
+            @if (_shareOpen)
+            {
+                @* The composition as a code (CabalCode: the same cabal, the same code) and as a link, with its
+                   name; and as a text or JSON export, to copy. *@
+                var code = CabalCode.Encode(NullIfEmpty(_faction), _cogs, _equipment, Catalog);
+                var shown = CabalCode.Display(code);
+                var link = CabalCode.Link(Nav.BaseUri, code, _cabalName);
+                <div class="share-box">
+                    <span class="share-label">@L.Ui("share.code")</span>
+                    <code class="share-code @(code.Contains('.') ? "long" : null)">@shown</code>
+                    <button class="btn small" @onclick="() => CopyAsync(shown)">@L.Ui(_copied == shown ? "export.copied" : "share.copyCode")</button>
+                    <button class="btn small" @onclick="() => CopyAsync(link)">@L.Ui(_copied == link ? "export.copied" : "share.copyLink")</button>
+                    <span class="share-export">
+                        <span class="export-modes" role="group" aria-label="@L.Ui("export.format")">
+                            <button class="@(_exportJson ? null : "active")" aria-pressed="@(!_exportJson)" @onclick="() => _exportJson = false">@L.Ui("export.text")</button>
+                            <button class="@(_exportJson ? "active" : null)" aria-pressed="@_exportJson" @onclick="() => _exportJson = true">JSON</button>
+                        </span>
+                        <button class="btn small" @onclick="() => CopyAsync(content)">
+                            @L.Ui(_copied == content ? "export.copied" : _exportJson ? "export.copyJson" : "export.copyText")
+                        </button>
+                    </span>
+                    <p class="hint">@L.Ui("share.hint")</p>
+                </div>
+            }
+            @* Export text collapsed: copying does not need it, and it would push the cogs
                down. *@
             <details class="export-preview">
                 <summary>@L.Ui("export.preview")</summary>
@@ -377,6 +395,12 @@ else
         }
     </section>
 
+    @if (_pasteOpen)
+    {
+        <CabalPasteSheet Title="@L.Ui("builder.paste.title")" UseLabel="@L.Ui("builder.paste.use")"
+                         OnUse="UsePastedAsync" OnClose="() => _pasteOpen = false" />
+    }
+
     @if (_libraryOpen)
     {
         <Sheet Title="@L.Ui("library.title")" OnClose="() => _libraryOpen = false">
@@ -445,15 +469,23 @@ else
                     </li>
                 }
             </ul>
+            @* Import / export of the whole list (a single cabal: "Share" or "Paste a list"). *@
             <div class="library-import">
-                <label class="btn">
-                    @L.Ui("library.import")
-                    <InputFile accept=".json,application/json" OnChange="ImportAsync" />
-                </label>
+                <div class="library-import-actions">
+                    <label class="btn">
+                        @L.Ui("library.import")
+                        <InputFile accept=".json,application/json" OnChange="ImportAsync" />
+                    </label>
+                    <button class="btn" disabled="@(Library.Cabals.Count == 0)" @onclick="ExportAllAsync">@L.Ui("library.exportAll")</button>
+                </div>
                 <span class="hint">@L.Ui("library.import.hint")</span>
                 @if (_importError)
                 {
                     <p class="export-warning">@L.Ui("library.import.error")</p>
+                }
+                else if (_importNotice is not null)
+                {
+                    <p class="library-import-notice">@_importNotice</p>
                 }
             </div>
         </Sheet>
@@ -486,11 +518,29 @@ else
         // Faction chosen at the tournament registration, if nothing is composed yet.
         if (FactionParam is { } f && _cogs.All(c => c is null) && Catalog.AllFactions.Any(x => x.Code == f)) _faction = f;
         Recompute();
+        if (SharedCode is { Length: > 0 }) await OpenSharedAsync();      // the catalog loaded
     }
 
     // Opened from a tournament registration: /builder/?tournament=CODE&faction=MAISEL
     [SupplyParameterFromQuery(Name = "tournament")] public string? Tournament { get; set; }
     [SupplyParameterFromQuery(Name = "faction")] public string? FactionParam { get; set; }
+
+    // A shared cabal: /builder/?l=CODE&n=NAME (CabalCode).
+    [SupplyParameterFromQuery(Name = "l")] public string? SharedCode { get; set; }
+    [SupplyParameterFromQuery(Name = "n")] public string? SharedName { get; set; }
+
+    // The shared cabal loaded (as from "My cabals"), then the address cleared: reloading the page
+    // keeps what was composed since.
+    private async Task OpenSharedAsync()
+    {
+        var read = CabalCode.TryRead(SharedCode, Catalog);
+        Nav.NavigateTo("builder/", replace: true);
+        if (read?.Cabal is { } code)
+            await LoadAsync(CabalCode.ToCabal(code with { Name = string.IsNullOrWhiteSpace(SharedName) ? null : SharedName.Trim() }, Catalog, L));
+        else
+            _loadNotice = L.Ui("import." + (read?.Problem ?? "code"));
+        StateHasChanged();
+    }
 
     // Texts are resolved at render time: a language change (or the account's cabals) only needs a re-render.
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
@@ -665,9 +715,6 @@ else
     private string CardsLink => $"builder/cards?c={Uri.EscapeDataString(CardSheet.Encode(_cogs, _equipment))}"
         + (string.IsNullOrWhiteSpace(_cabalName) ? "" : $"&name={Uri.EscapeDataString(_cabalName.Trim())}");
 
-    private string DataUri(string content) =>
-        (_exportJson ? "data:application/json;charset=utf-8," : "data:text/plain;charset=utf-8,") + Uri.EscapeDataString(content);
-
     private async Task CopyAsync(string content)
     {
         try
@@ -684,10 +731,11 @@ else
 
     // ---- Save ----
 
-    private const long MaxImportBytes = 64 * 1024;     // an export weighs less than 1 KB
+    private const long MaxImportBytes = 2 * 1024 * 1024;   // a cabal weighs less than 1 KB, an account keeps 200
     private bool _libraryOpen;
     private bool _nameRequired;                        // save requested without a name
     private bool _importError;
+    private string? _importNotice;                     // what the last import did
     private string? _loadNotice;                       // cards not found when loading
     private ElementReference _nameInput;
 
@@ -721,11 +769,22 @@ else
             await Library.SetPublicAsync(saved, isPublic);
     }
 
-    private async Task LoadAsync(CabalExport cabal)
+    // A cabal pasted ("Coller une liste"): loaded as from "My cabals"; the window stays if it is not.
+    private bool _pasteOpen;
+
+    private async Task UsePastedAsync(CabalExport cabal)
+    {
+        if (await LoadAsync(cabal)) _pasteOpen = false;
+    }
+
+    // The share box (code and link) under the export's buttons.
+    private bool _shareOpen;
+
+    private async Task<bool> LoadAsync(CabalExport cabal)
     {
         // Unsaved composition in progress: ask before overwriting it.
         if (_cogs.Any(c => c is not null) && !IsSaved()
-            && !await JS.InvokeAsync<bool>("confirm", L.Ui("library.loadReplace"))) return;
+            && !await JS.InvokeAsync<bool>("confirm", L.Ui("library.loadReplace"))) return false;
         var resolved = Catalog.Resolve(cabal);
         _faction = resolved.Faction ?? "";
         _cabalName = cabal.Name ?? "";
@@ -735,6 +794,7 @@ else
         _libraryOpen = false;
         _nameRequired = false;
         Recompute();
+        return true;
     }
 
     private async Task SetPublicAsync(SavedCabal saved, bool isPublic)
@@ -749,6 +809,8 @@ else
             await Library.DeleteAsync(saved);
     }
 
+    // A file of cabals ("Export all", or the JSON export of one): added to My cabals, a different
+    // cabal under a name already saved replaced after one confirmation.
     private async Task ImportAsync(InputFileChangeEventArgs e)
     {
         string? json = null;
@@ -758,9 +820,32 @@ else
             json = await reader.ReadToEndAsync();
         }
         catch (IOException) { /* file too big or unreadable */ }
-        var cabal = CabalExporter.FromJson(json);
-        _importError = cabal is null;
-        if (cabal is not null) await LoadAsync(cabal);
+        var read = CabalExporter.ManyFromJson(json);
+        var cabals = read?.OfType<CabalExport>().ToList() ?? [];
+        _importError = cabals.Count == 0;
+        _importNotice = null;
+        if (_importError) return;
+
+        var plan = Library.PlanImport(cabals, n => L.Ui("library.import.unnamed", n));
+        var saved = plan.Added.ToList();
+        var replace = plan.Replacing.Count > 0 && await JS.InvokeAsync<bool>("confirm",
+            L.Ui("library.import.replace", string.Join(", ", plan.Replacing.Select(c => c.Name))));
+        if (replace) saved.AddRange(plan.Replacing);
+        if (saved.Count > 0) await Library.ImportAsync(saved, DateTimeOffset.Now);
+
+        var notice = new List<string> { L.Ui("library.import.done", saved.Count) };
+        if (plan.Unchanged > 0) notice.Add(L.Ui("library.import.unchanged", plan.Unchanged));
+        if (!replace && plan.Replacing.Count > 0) notice.Add(L.Ui("library.import.kept", plan.Replacing.Count));
+        if (read!.Count > cabals.Count) notice.Add(L.Ui("library.import.unreadable", read.Count - cabals.Count));
+        _importNotice = string.Join(" ", notice);
+    }
+
+    // All the saved cabals in one JSON file, read back by "Import a file".
+    private async Task ExportAllAsync()
+    {
+        _importNotice = null;
+        await JS.InvokeVoidAsync("olomoc.download", $"cabales-{DateTime.Now:yyyy-MM-dd}.json",
+            CabalExporter.ManyToJson(Library.Cabals.Select(c => c.Cabal)), "application/json");
     }
 
     // Draft of the card catalog editor: served to admins only, flagged.

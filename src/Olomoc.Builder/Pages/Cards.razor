@@ -38,6 +38,10 @@ else
     {
         @* Page at screen scale when displayed, at 297 × 210 mm when printed: positions in %. *@
         <div class="card-sheet" role="img" aria-label="@L.Ui("cards.title")">
+            @if (Title is { } title)
+            {
+                <div class="card-sheet-title" style="@CardSheet.TitleStyle">@title</div>
+            }
             @for (var column = 0; column < 3; column++)
             {
                 for (var row = 0; row < 2; row++)
@@ -79,6 +83,9 @@ else
 
     public void Dispose() => L.Changed -= OnLanguageChanged;
 
+    // The cabal's name, printed above the cards (none: nothing).
+    private string? Title => string.IsNullOrWhiteSpace(Name) ? null : Name.Trim();
+
     private string CardName(CardSheet.Cell cell) => cell.Row == 0
         ? L.CogName(Catalog.CogById(cell.Id)!).Text
         : L.EquipmentName(Catalog.EquipmentById(cell.Id)!).Text;
@@ -96,7 +103,12 @@ else
                 src = CardSheet.ImagePath(c.Id, L.Current),
             });
             await JS.InvokeVoidAsync("olomoc.renderCards", CabalExporter.FileName(Name, "png"),
-                CardSheet.PageWidthMm, CardSheet.PageHeightMm, PngDpi, cards);
+                CardSheet.PageWidthMm, CardSheet.PageHeightMm, PngDpi, cards,
+                Title is null ? null : new
+                {
+                    text = Title, y = CardSheet.TitleYMm, size = CardSheet.TitleSizeMm,
+                    left = CardSheet.LeftMm, right = CardSheet.PageWidthMm - CardSheet.LeftMm,
+                });
         }
         finally { _rendering = false; }
     }

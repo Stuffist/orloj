@@ -1,10 +1,9 @@
 @* Choice of a cabal to register: among "My cabals" (saved by the builder on this device, or in the
-   account), composed in the builder ("Compose…", new tab), or pasted (text or JSON export). Legality
+   account), composed in the builder ("Compose…", new tab), or pasted (CabalPasteSheet: share code, text or JSON export). Legality
    checked at once, with the builder's rules (the server checks it again at registration). *@
 @inject LocalizationService L
 @inject CatalogService Catalog
 @inject CabalLibrary Library
-@inject CabalImport Import
 @implements IDisposable
 
 <div class="tn-picker">
@@ -33,45 +32,8 @@
 
 @if (_pasting)
 {
-    <Sheet Title="@L.Ui("pairings.paste.title", Index + 1)" OnClose="() => _pasting = false">
-        <p class="tn-intro">@L.Ui("pairings.paste.help")</p>
-        <textarea class="tn-paste" rows="7" spellcheck="false" placeholder="@L.Ui("pairings.paste.placeholder")"
-                  value="@_text" @oninput="OnTextChanged" aria-label="@L.Ui("pairings.paste.title", Index + 1)"></textarea>
-        @if (_result is { } result)
-        {
-            @if (result.Issues.Count > 0)
-            {
-                <ul class="tn-problems">
-                    @foreach (var issue in result.Issues)
-                    {
-                        <li>@L.Ui("import." + issue.Key, issue.Args.Cast<object>().ToArray())</li>
-                    }
-                </ul>
-            }
-            @if (result.Cabal is { } read)
-            {
-                @* Text without a faction, valid in several: up to the player to choose. *@
-                @if (string.IsNullOrEmpty(Faction) && result.Factions.Count > 1)
-                {
-                    <div class="field">
-                        <label for="paste-faction-@Index">@L.Ui("pairings.paste.faction")</label>
-                        <select id="paste-faction-@Index" value="@read.Faction?.Code" @onchange="OnPasteFactionChanged">
-                            @foreach (var factionCode in result.Factions)
-                            {
-                                <option value="@factionCode">@L.FactionName(factionCode)</option>
-                            }
-                        </select>
-                    </div>
-                }
-                <CabalSummary Cabal="read" />
-                <LegalityStatus Cabal="read" Faction="@Faction" Cogs="Cogs" />
-            }
-        }
-        <div class="sheet-actions">
-            <button class="btn" type="button" @onclick="() => _pasting = false">@L.Ui("pairings.cancel")</button>
-            <button class="btn primary" type="button" disabled="@(_result?.Cabal is null)" @onclick="UsePastedAsync">@L.Ui("pairings.paste.use")</button>
-        </div>
-    </Sheet>
+    <CabalPasteSheet Title="@L.Ui("pairings.paste.title", Index + 1)" Faction="@Faction" Cogs="Cogs" Id="@Index.ToString()"
+                     OnUse="UsePastedAsync" OnClose="() => _pasting = false" />
 }
 
 @code {
@@ -100,9 +62,6 @@
         }.OfType<string>());
 
     private bool _pasting;
-    private string _text = "";
-    private ImportResult? _result;
-    private string? _pasteFaction;           // faction chosen in the window (text without a faction)
 
     protected override Task OnInitializedAsync()
     {
@@ -134,40 +93,10 @@
         return ValueChanged.InvokeAsync(cabal);
     }
 
-    private void OpenPaste()
-    {
-        _text = "";
-        _result = null;
-        _pasteFaction = null;
-        _pasting = true;
-    }
+    private void OpenPaste() => _pasting = true;
 
-    // Read on every keystroke: immediate preview of the recognized cards and of the legality.
-    private void OnTextChanged(ChangeEventArgs e)
+    private async Task UsePastedAsync(CabalExport cabal)
     {
-        _text = e.Value?.ToString() ?? "";
-        Read();
-    }
-
-    private void OnPasteFactionChanged(ChangeEventArgs e)
-    {
-        _pasteFaction = e.Value?.ToString();
-        Read();
-    }
-
-    // The player's faction if it is chosen, otherwise the one chosen in the window (among the possible ones).
-    private void Read()
-    {
-        var faction = string.IsNullOrEmpty(Faction) ? _pasteFaction : Faction;
-        _result = _text.Trim().Length == 0 ? null : Import.Parse(_text, faction);
-        // List of the possible ones: that of the reading without preference, to allow changing one's mind.
-        if (_result is { Cabal: not null } && string.IsNullOrEmpty(Faction) && _pasteFaction is not null)
-            _result = _result with { Factions = Import.Parse(_text, null).Factions };
-    }
-
-    private async Task UsePastedAsync()
-    {
-        if (_result?.Cabal is not { } cabal) return;
         _pasting = false;
         await ValueChanged.InvokeAsync(cabal);
     }

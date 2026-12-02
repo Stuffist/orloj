@@ -1,0 +1,86 @@
+@* A cabal pasted or typed (CabalImport): share code or link, text export (one line per cog), or JSON.
+   Read on every keystroke: the cards recognized and the legality shown at once; a text without a
+   faction, valid in several: the player chooses. Used to register a cabal (CabalPicker) and in the
+   builder ("Coller une liste"). *@
+@inject LocalizationService L
+@inject CabalImport Import
+
+<Sheet Title="@Title" OnClose="OnClose">
+    <p class="tn-intro">@L.Ui("pairings.paste.help")</p>
+    <textarea class="tn-paste" rows="7" spellcheck="false" placeholder="@L.Ui("pairings.paste.placeholder")"
+              value="@_text" @oninput="OnTextChanged" aria-label="@Title"></textarea>
+    @if (_result is { } result)
+    {
+        @if (result.Issues.Count > 0)
+        {
+            <ul class="tn-problems">
+                @foreach (var issue in result.Issues)
+                {
+                    <li>@L.Ui("import." + issue.Key, issue.Args.Cast<object>().ToArray())</li>
+                }
+            </ul>
+        }
+        @if (result.Cabal is { } read)
+        {
+            @if (string.IsNullOrEmpty(Faction) && result.Factions.Count > 1)
+            {
+                <div class="field">
+                    <label for="paste-faction-@Id">@L.Ui("pairings.paste.faction")</label>
+                    <select id="paste-faction-@Id" value="@read.Faction?.Code" @onchange="OnFactionChanged">
+                        @foreach (var factionCode in result.Factions)
+                        {
+                            <option value="@factionCode">@L.FactionName(factionCode)</option>
+                        }
+                    </select>
+                </div>
+            }
+            <CabalSummary Cabal="read" />
+            <LegalityStatus Cabal="read" Faction="@Faction" Cogs="Cogs" />
+        }
+    }
+    <div class="sheet-actions">
+        <button class="btn" type="button" @onclick="OnClose">@L.Ui("pairings.cancel")</button>
+        <button class="btn primary" type="button" disabled="@(_result?.Cabal is null)" @onclick="UseAsync">@(UseLabel ?? L.Ui("pairings.paste.use"))</button>
+    </div>
+</Sheet>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    /// <summary>The player's faction, if chosen (a tournament's registration): the cabal is read in it.</summary>
+    [Parameter] public string? Faction { get; set; }
+    /// <summary>Cogs expected in the cabal: 3, or 2 in 2 v 2.</summary>
+    [Parameter] public int Cogs { get; set; } = 3;
+    /// <summary>Distinguishes the fields of several sheets in a page.</summary>
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string? UseLabel { get; set; }
+    [Parameter] public EventCallback<CabalExport> OnUse { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string _text = "";
+    private ImportResult? _result;
+    private string? _pasteFaction;           // faction chosen in the window (text without a faction)
+
+    private void OnTextChanged(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? "";
+        Read();
+    }
+
+    private void OnFactionChanged(ChangeEventArgs e)
+    {
+        _pasteFaction = e.Value?.ToString();
+        Read();
+    }
+
+    // The player's faction if it is chosen, otherwise the one chosen in the window (among the possible ones).
+    private void Read()
+    {
+        var faction = string.IsNullOrEmpty(Faction) ? _pasteFaction : Faction;
+        _result = _text.Trim().Length == 0 ? null : Import.Parse(_text, faction);
+        // List of the possible ones: that of the reading without preference, to allow changing one's mind.
+        if (_result is { Cabal: not null } && string.IsNullOrEmpty(Faction) && _pasteFaction is not null)
+            _result = _result with { Factions = Import.Parse(_text, null).Factions };
+    }
+
+    private Task UseAsync() => _result?.Cabal is { } cabal ? OnUse.InvokeAsync(cabal) : Task.CompletedTask;
+}

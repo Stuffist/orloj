@@ -372,8 +372,9 @@ localStorage (`CabalDraft.ShareKey`), and it follows its changes through the `st
 
 ## Export
 
-Under the legality panel, with the cabal's name (optional for the export); copy to the
-clipboard or download (`<cabal-name>.txt` / `.json`). The export reflects the current
+Under the legality panel, with the cabal's name (optional for the export). "Share" opens the code,
+the link and the export (Text / JSON switch, "Copy the text / the JSON" to the clipboard; all the
+saved cabals: "Export all", in "My cabals"). The export reflects the current
 composition, even incomplete (a warning says so).
 
 - **Text** — format of the [bwaaaanegamesdb.fr](https://bwaaaanegamesdb.fr/builder_olomoc/index_builder_olomoc.php)
@@ -403,9 +404,30 @@ composition, even incomplete (a warning says so).
   (`/builder/cards?c=3R05.E11,2R04,1R01.E38&name=…`: the cabal goes in the address, the link
   can be shared; `c` gives ranks 1, 2, 3). One landscape A4 page, cards at actual size
   (89 × 63 mm) centered: rank 3 to 1 from left to right as in the builder, each cog above its
-  equipment/boon, 4 mm between cogs, 1.5 mm between a cog and its equipment
+  equipment/boon, 4 mm between cogs, 1.5 mm between a cog and its equipment; the cabal's name
+  (if any) above them, centered, 9 mm letters, its middle 12 mm above the cards
   (`Services/CardSheet.cs`). "Print / PDF" goes through the browser's printing ("Save as PDF",
   100% scale); "Download PNG" produces the same page at 2339 × 1654 px (200 dpi).
+
+- **Share** — the composition as a **code** and a **link**, without a server
+  (`Services/CabalCode.cs`): the same faction and cards always give the same code; the name
+  travels apart, in the link (`/builder/?l=CODE&n=NAME`). The link opens the cabal in the
+  builder (as loading a saved one: confirmation over an unsaved composition; the address cleared
+  afterwards); the code or the link is pasted wherever a cabal is ("Paste a list", event
+  registrations, the online lobby).
+  - **Short code**, 12 characters to type or dictate, shown `K7Q2-XD94-HR3M`: Crockford's base 32
+    (no I, L, O, U; read without case, dashes or spaces, O as 0, I and L as 1). 11 characters of
+    data (version 1, 55 bits): version (3 bits), faction (4: its place in `CabalCode.Factions`,
+    a list only ever appended to; 0 none), then for each rank the cog's number (7: `1R32` → 32;
+    0 empty), its card's kind (2: none, E, D, reserved) and number (7). The 12th character is a
+    check (weights in GF(32)): any mistyped character or two neighbours swapped are refused
+    (« invalid code »), never read as another cabal. Room: R127, E127/D127, 15 factions; before
+    that, a version 2 with wider fields (version 1 codes still read; a code from a newer version:
+    « reload the page »).
+  - **Long code**, automatically, only for a cabal the short one cannot write (a card or a faction
+    made in the editor with an id of its own): the ids as they are, `MAISEL.3R05~E11.2R04.1R01~E38`
+    (no faction: `.3R05~E11…`; `~`, never in an id, joins a cog and its card). Cards unknown to the
+    reader's catalog are reported.
 
 ## Saved cabals
 
@@ -415,9 +437,17 @@ and identifies the cabal: saving under a name already taken replaces it, after c
 The button shows "Saved ✓" as long as the displayed composition is the one saved under that
 name.
 
-"My cabals", at the top of the builder, lists the saved cabals (most recent first): load,
-delete, or **import** a JSON export (from another device, for example; the imported cabal is
-loaded, to be saved afterwards). Loading over an unsaved composition asks for confirmation.
+"My cabals", at the top of the builder, lists the saved cabals (most recent first): load or
+delete them. At the bottom, the whole list at once (one cabal travels by "Share" or "Paste a
+list"): **"Export all"** downloads `cabales-YYYY-MM-DD.json`, a JSON array of exports (each one
+as above); **"Import a file…"** reads such a file, or the JSON export of one cabal, and adds its
+cabals to "My cabals" (`CabalLibrary.PlanImport` / `ImportAsync`: one save, one synchronization
+with the account): a new name is added; the same name with the same cards changes nothing; the
+same name with other cards is replaced after one confirmation listing them; a cabal without a
+name is named "Imported cabal 1, 2…" (unless one with its cards is already saved); twice the same
+name in the file: the first one; an element that is not an export is counted as unreadable. Next to "My cabals", **"Paste a list"** reads a share code or link, a
+text export (bwaaaanegamesdb format too) or a JSON export, with the same window as the event
+registrations (`Components/CabalPasteSheet.razor`: immediate preview and legality), and loads it. Loading over an unsaved composition asks for confirmation.
 Cards are found again by their ids, each cog in the slot of its rank; a card missing from the
 current catalog is set aside and reported under the recorded name.
 
@@ -576,7 +606,7 @@ if it has none; an event dated today or later **never** is (daily check).
   faction; the saved cabal appears in the list when coming back to the tab, without losing what
   was typed) or **pasted** ("Paste…"): a list in the export's text format (one line per cog,
   "COG - EQUIPMENT/BOON", optional name on the first line; bwaaaanegamesdb builder format too),
-  typed by hand or copied, regardless of case, accents or dash, or a JSON export
+  typed by hand or copied, regardless of case, accents or dash, a share code or link, or a JSON export
   (`Services/CabalImport.cs`). Immediate preview (recognized cards, unknown lines, legality); a
   text valid in several factions makes the player choose theirs. Shared faction and legality
   checked in the browser, then by the server with the same rules as the builder. Everyone can

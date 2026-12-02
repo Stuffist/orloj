@@ -89,6 +89,29 @@ public sealed class CabalExporter
         catch (JsonException) { return null; }
     }
 
+    /// <summary>Several cabals in one file ("Export all" of My cabals): a JSON array of exports.</summary>
+    public static string ManyToJson(IEnumerable<CabalExport> cabals) => JsonSerializer.Serialize(cabals.ToList(), JsonOpts);
+
+    /// <summary>
+    /// Reads a file of cabals: an array of exports, or a single one. Null if the text is neither;
+    /// an element of the array that is not an export: null in its place (reported, the others read).
+    /// </summary>
+    public static IReadOnlyList<CabalExport?>? ManyFromJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind switch
+            {
+                JsonValueKind.Array => doc.RootElement.EnumerateArray().Select(e => FromJson(e.GetRawText())).ToList(),
+                JsonValueKind.Object when FromJson(json) is { } one => [one],
+                _ => null,
+            };
+        }
+        catch (JsonException) { return null; }
+    }
+
     private static readonly JsonSerializerOptions ReadOpts = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>File name taken from the cabal's name: "my-cabal.txt", or "cabale.txt" without a name.</summary>
