@@ -161,6 +161,14 @@ else
         Hub.StatusChanged += OnStatusChanged;
         var joined = await Hub.JoinAsync(Code, _entry?.Token);
         _error = joined.Error;
+        if (joined.Error == "notFound")
+        {
+            // Deleted (7 days without activity) or a wrong code: no longer the device's game (the Play
+            // tab would bring back here), nor among "My online games".
+            await Current.EnsureLoadedAsync();
+            if (IsCurrent) await Current.LeaveOnlineAsync();
+            await Games.ForgetAsync(Code);
+        }
         if (joined.View is { } view)
         {
             Apply(view, force: true);

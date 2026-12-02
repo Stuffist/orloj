@@ -15,6 +15,10 @@ public sealed class OnlineConnection(NavigationManager nav) : IAsyncDisposable
 {
     private HubConnection? _hub;
     private string? _code, _token;
+    // Joining and leaving one after the other: a game page left closes the connection while the next
+    // one (the same game, through the Play tab) opens it again; started while still stopping, the
+    // call would fail (shown as "server unreachable").
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>The game changed (or the connection came back): read the view again.</summary>
     public event Func<Task>? Changed;
@@ -26,9 +30,10 @@ public sealed class OnlineConnection(NavigationManager nav) : IAsyncDisposable
 
     public async Task<OnlineJoin> JoinAsync(string code, string? token)
     {
-        (_code, _token) = (code, token);
+        await _gate.WaitAsync();
         try
         {
+            (_code, _token) = (code, token);
             await EnsureStartedAsync();
             return await _hub!.InvokeAsync<OnlineJoin>("Join", code, token);
         }
@@ -36,6 +41,7 @@ public sealed class OnlineConnection(NavigationManager nav) : IAsyncDisposable
         {
             return new(null, "network");
         }
+        finally { _gate.Release(); }
     }
 
     public async Task<OnlineView?> GetViewAsync()
@@ -58,12 +64,17 @@ public sealed class OnlineConnection(NavigationManager nav) : IAsyncDisposable
     /// </summary>
     public async Task LeaveAsync()
     {
-        (_code, _token) = (null, null);
-        if (_hub is { State: not HubConnectionState.Disconnected })
+        await _gate.WaitAsync();
+        try
         {
-            try { await _hub.StopAsync(); }
-            catch (Exception e) when (e is InvalidOperationException or HttpRequestException) { /* already closed */ }
+            (_code, _token) = (null, null);
+            if (_hub is { State: not HubConnectionState.Disconnected })
+            {
+                try { await _hub.StopAsync(); }
+                catch (Exception e) when (e is InvalidOperationException or HttpRequestException) { /* already closed */ }
+            }
         }
+        finally { _gate.Release(); }
     }
 
     private static OnlineResult Failure(string key) => new(new[] { Problem.Of(key) });
