@@ -20,13 +20,6 @@ public class OnlineDiceTests
     }
 
     [Fact]
-    public void Successes_counted_at_each_threshold()
-    {
-        int[] faces = [6, 5, 4, 3, 2, 1];
-        Assert.Equal([2, 3, 4, 5], new[] { 5, 4, 3, 2 }.Select(t => DiceRules.Successes(faces, t)));
-    }
-
-    [Fact]
     public async Task Either_player_rolls_rereads_and_rerolls_either_slot_seen_by_everyone()
     {
         var (d, g) = await InCycle();

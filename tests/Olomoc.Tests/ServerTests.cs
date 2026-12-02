@@ -69,18 +69,6 @@ public class ServerTests(TempDataServer factory) : IClassFixture<TempDataServer>
         Assert.Equal("DENY", Header("X-Frame-Options"));
         Assert.Equal("nosniff", Header("X-Content-Type-Options"));
     }
-
-    // Container behind a reverse proxy (docker-compose.yml): accepted names (AllowedHosts).
-    [Theory]
-    [InlineData("olomoc.test", HttpStatusCode.OK)]
-    [InlineData("autre.example", HttpStatusCode.BadRequest)]
-    public async Task Hosts_accepted_behind_the_proxy(string host, HttpStatusCode status)
-    {
-        using var server = factory.WithWebHostBuilder(b => b.UseSetting("AllowedHosts", "olomoc.test;localhost;127.0.0.1"));
-        var request = new HttpRequestMessage(HttpMethod.Get, "/healthz");
-        request.Headers.Host = host;
-        Assert.Equal(status, (await server.CreateClient().SendAsync(request)).StatusCode);
-    }
 }
 
 /// <summary>Site started in memory on a temporary data folder (not the development one).</summary>

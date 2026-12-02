@@ -1,56 +1,26 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
-using Microsoft.Extensions.DependencyInjection;
 using Olomoc.Models;
 using Olomoc.Online;
 using Olomoc.Services;
 using Olomoc.Tournaments;
 using Xunit;
+using static Olomoc.Tests.TestServers;
 
 namespace Olomoc.Tests;
 
 /// <summary>Online games: creation, SignalR hub (seats, spectators, synchronization), tournament tables.</summary>
 public sealed class OnlineApiTests : IAsyncDisposable
 {
-    private readonly string _data = Path.Combine(Path.GetTempPath(), "olomoc-tests-" + Guid.NewGuid().ToString("N"));
-    private readonly List<WebApplicationFactory<Program>> _servers = new();
-    private readonly List<HubConnection> _hubs = new();
+    private readonly TestServers _servers = new();
 
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var hub in _hubs) await hub.DisposeAsync();
-        _servers.ForEach(s => s.Dispose());
-        if (Directory.Exists(_data)) Directory.Delete(_data, recursive: true);
-    }
+    public ValueTask DisposeAsync() => _servers.DisposeAsync();
 
-    private WebApplicationFactory<Program> Server()
-    {
-        var server = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseSetting("DATA_DIR", _data)
-            .UseSetting("RATE_CREATE_PER_HOUR", "1000"));
-        _servers.Add(server);
-        return server;
-    }
+    private WebApplicationFactory<Program> Server() => _servers.Start();
 
-    // SignalR client plugged into the in-memory server (long polling: no WebSocket in tests).
-    private async Task<HubConnection> Connect(WebApplicationFactory<Program> server)
-    {
-        var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(server.Server.BaseAddress, "/hubs/online"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => server.Server.CreateHandler();
-                o.Transports = HttpTransportType.LongPolling;
-            })
-            .AddJsonProtocol(o => TournamentJson.Configure(o.PayloadSerializerOptions))
-            .Build();
-        await hub.StartAsync();
-        _hubs.Add(hub);
-        return hub;
-    }
+    private Task<HubConnection> Connect(WebApplicationFactory<Program> server) => _servers.Hub(server);
 
     private static Task<OnlineJoin> Join(HubConnection hub, string code, string? token) =>
         hub.InvokeAsync<OnlineJoin>("Join", code, token);
@@ -62,9 +32,6 @@ public sealed class OnlineApiTests : IAsyncDisposable
         var r = await hub.InvokeAsync<OnlineResult>("Send", command);
         Assert.True(r.Ok, string.Join(", ", r.Problems.Select(p => p.Key)));
     }
-
-    private static async Task<T> Read<T>(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options))!;
 
     [Fact]
     public async Task Free_game_end_to_end()

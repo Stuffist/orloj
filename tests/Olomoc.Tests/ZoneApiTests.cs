@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Olomoc.Accounts;
 using Olomoc.Tournaments;
 using Olomoc.Tournaments.Stats;
 using Olomoc.Zones;
 using Xunit;
+using static Olomoc.Tests.TestServers;
 
 namespace Olomoc.Tests;
 
@@ -14,60 +14,20 @@ namespace Olomoc.Tests;
 /// Zones API (/api/zones, /api/admin/zones), in-memory server on a temporary data folder. "Root" is
 /// admin, "Bob" manages the zones he is given, "Carl" is a player.
 /// </summary>
-public sealed class ZoneApiTests : IDisposable
+public sealed class ZoneApiTests : IAsyncDisposable
 {
-    private readonly string _data = Path.Combine(Path.GetTempPath(), "olomoc-zones-" + Guid.NewGuid().ToString("N"));
-    private readonly List<WebApplicationFactory<Program>> _servers = new();
+    private readonly TestServers _servers = new();
 
-    public void Dispose()
-    {
-        _servers.ForEach(s => s.Dispose());
-        TestDb.Delete(_data);
-    }
+    public ValueTask DisposeAsync() => _servers.DisposeAsync();
 
-    private WebApplicationFactory<Program> Server(string admins = "")
-    {
-        var server = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseSetting("DATA_DIR", _data)
-            .UseSetting("SESSION_CHECK_SECONDS", "0")
-            .UseSetting("RATE_ACCOUNTS_PER_HOUR", "1000")
-            .UseSetting("RATE_LOGINS_PER_15_MINUTES", "1000")
-            .UseSetting("RATE_ZONE_ENTRIES_PER_HOUR", "1000")
-            .UseSetting("OLOMOC_ADMINS", admins));
-        _servers.Add(server);
-        return server;
-    }
+    private static Task<HttpResponseMessage> Send(HttpClient http, HttpMethod method, string url, object? body = null, string? entry = null) =>
+        TestServers.Send(http, method, url, body, entry is null ? [] : [(ZoneHeaders.Entry, entry)]);
 
-    private static Task<HttpResponseMessage> Send(HttpClient http, HttpMethod method, string url, object? body = null, string? entry = null)
-    {
-        var request = new HttpRequestMessage(method, url);
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: TournamentJson.Options);
-        if (entry is not null) request.Headers.Add(ZoneHeaders.Entry, entry);
-        return http.SendAsync(request);
-    }
-
-    private static async Task<T> Read<T>(HttpResponseMessage response)
-    {
-        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return (await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options))!;
-    }
-
-    private static async Task<string[]> Keys(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<ProblemList>(TournamentJson.Options))!.Problems.Select(p => p.Key).ToArray();
-
-    /// <summary>Root, Bob and Carl created, server restarted with Root as admin; clients signed in, plus an anonymous one.</summary>
+    /// <summary>Root (admin), Bob and Carl signed in, plus an anonymous client.</summary>
     private async Task<(WebApplicationFactory<Program> Server, HttpClient Root, HttpClient Bob, HttpClient Carl, HttpClient Anonymous)> StartAsync()
     {
-        var first = Server();
-        foreach (var name in new[] { "Root", "Bob", "Carl" })
-            Assert.Equal(HttpStatusCode.OK, (await Send(first.CreateClient(), HttpMethod.Post, "/api/account/register",
-                new RegisterRequest(name, $"{name.ToLowerInvariant()}@example.org", "motdepasse", "fr"))).StatusCode);
-        var server = Server(admins: "Root");
-        var clients = new[] { "Root", "Bob", "Carl" }.Select(_ => server.CreateClient()).ToArray();
-        for (var i = 0; i < 3; i++)
-            Assert.Equal(HttpStatusCode.OK, (await Send(clients[i], HttpMethod.Post, "/api/account/login",
-                new LoginRequest(new[] { "Root", "Bob", "Carl" }[i], "motdepasse"))).StatusCode);
-        return (server, clients[0], clients[1], clients[2], server.CreateClient());
+        var (server, c) = await _servers.WithAccounts("Root", "Root", "Bob", "Carl");
+        return (server, c[0], c[1], c[2], server.CreateClient());
     }
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -218,13 +178,8 @@ public sealed class ZoneApiTests : IDisposable
 
     // ---- Tournaments bound to a zone ----
 
-    private static Task<HttpResponseMessage> Organizer(HttpClient http, HttpMethod method, string url, string token, object? body = null)
-    {
-        var request = new HttpRequestMessage(method, url);
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: TournamentJson.Options);
-        request.Headers.Add(TournamentHeaders.Organizer, token);
-        return http.SendAsync(request);
-    }
+    private static Task<HttpResponseMessage> Organizer(HttpClient http, HttpMethod method, string url, string token, object? body = null) =>
+        TestServers.Send(http, method, url, body, (TournamentHeaders.Organizer, token));
 
     /// <summary>A tournament bound to the zone, two players, started, round 1 paired; its table.</summary>
     private static async Task<(TournamentCreated T, Olomoc.Tournaments.Table Table)> TournamentInZone(HttpClient http, string zone)
@@ -233,10 +188,7 @@ public sealed class ZoneApiTests : IDisposable
             new CreateTournamentRequest("Open du club", Today, 3, 1, Zone: zone));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var t = await Read<TournamentCreated>(created);
-        var d = await AppData.GetAsync();
-        var cabal = new Olomoc.Services.CabalExporter(d.L).ToModel("Assaut", "MAISEL",
-            new Olomoc.Models.Cog?[] { d.Cog("1R01"), d.Cog("2R08"), d.Cog("3R06") },
-            new Olomoc.Models.Equipment?[] { d.Equipment("E11"), d.Equipment("D01"), d.Equipment("E03") });
+        var cabal = (await AppData.GetAsync()).Cabal("Assaut", "MAISEL", AppData.Assault);
         foreach (var name in new[] { "Ana", "Bea" })
             Assert.Equal(HttpStatusCode.Created, (await Send(http, HttpMethod.Post, $"/api/tournaments/{t.Code}/players",
                 new RegistrationRequest(name, "MAISEL", [cabal]))).StatusCode);

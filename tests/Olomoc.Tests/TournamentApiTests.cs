@@ -1,38 +1,20 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Olomoc.Models;
-using Olomoc.Services;
 using Olomoc.Tournaments;
 using Xunit;
+using static Olomoc.Tests.TestServers;
 
 namespace Olomoc.Tests;
 
-/// <summary>Tournaments API, in-memory server on a temporary data folder.</summary>
-public sealed class TournamentApiTests : IDisposable
+/// <summary>Tournaments API.</summary>
+public sealed class TournamentApiTests : IAsyncDisposable
 {
-    private readonly string _data = Path.Combine(Path.GetTempPath(), "olomoc-tests-" + Guid.NewGuid().ToString("N"));
-    private readonly List<WebApplicationFactory<Program>> _servers = new();
+    private readonly TestServers _servers = new();
 
-    public void Dispose()
-    {
-        _servers.ForEach(s => s.Dispose());
-        TestDb.Delete(_data);
-    }
+    public ValueTask DisposeAsync() => _servers.DisposeAsync();
 
-    private HttpClient Server(int readsPerMinute = 1000)
-    {
-        var server = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseSetting("DATA_DIR", _data)
-            .UseSetting("RATE_CREATE_PER_HOUR", "1000")
-            .UseSetting("RATE_READS_PER_MINUTE", readsPerMinute.ToString()));
-        _servers.Add(server);
-        return server.CreateClient();
-    }
-
-    private static async Task<T> Read<T>(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options))!;
+    private HttpClient Server(params (string Key, string Value)[] settings) => _servers.Start("", settings).CreateClient();
 
     private static HttpRequestMessage Request(HttpMethod method, string url, object? body = null, string? organizer = null, string? player = null)
     {
@@ -46,12 +28,7 @@ public sealed class TournamentApiTests : IDisposable
     private static async Task<(CabalExport A, CabalExport B)> MaiselCabals()
     {
         var d = await AppData.GetAsync();
-        var x = new CabalExporter(d.L);
-        CabalExport Cabal(string name, params (string Cog, string Equipment)[] slots) =>
-            x.ToModel(name, "MAISEL", slots.Select(s => (Cog?)d.Cog(s.Cog)).ToArray(),
-                slots.Select(s => (Equipment?)d.Equipment(s.Equipment)).ToArray());
-        return (Cabal("A", ("3R06", "E03" /* Phéromones */), ("2R08", "D01" /* Carapace */), ("1R01", "E11" /* Harmonium */)),
-                Cabal("B", ("3R06", "E03" /* Phéromones */), ("2R11", "E07" /* Ration */), ("1R01", "E08" /* Lumen */)));
+        return (d.Cabal("A", "MAISEL", AppData.Assault), d.Cabal("B", "MAISEL", AppData.Steady));
     }
 
     private static async Task<TournamentCreated> Create(HttpClient http, CreateTournamentRequest? request = null)
@@ -88,7 +65,7 @@ public sealed class TournamentApiTests : IDisposable
         var refused = await http.PostAsJsonAsync($"{url}/players",
             new RegistrationRequest("Dan", "MAISEL", new List<CabalExport> { a, b with { Cogs = b.Cogs.Take(1).ToList() } }), TournamentJson.Options);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.All((await Read<ProblemList>(refused)).Problems, p => Assert.Equal(("cabalIllegal", 1), (p.Key, p.Cabal)));
+        Assert.All(await Problems(refused), p => Assert.Equal(("cabalIllegal", 1), (p.Key, p.Cabal)));
 
         // Lists hidden from the public while registrations are open; visible to the player and the organizer.
         Assert.All((await View(http, t.Code)).Players, p => Assert.Null(p.Cabals));
@@ -181,7 +158,7 @@ public sealed class TournamentApiTests : IDisposable
     [Fact]
     public async Task Password_attempts_limited()
     {
-        var http = Server();
+        var http = Server(("RATE_LOGINS_PER_15_MINUTES", "10"));
         var t = await Create(http, new CreateTournamentRequest("Open", null, 3, 2, "secret-du-club"));
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 11; i++)
@@ -223,7 +200,7 @@ public sealed class TournamentApiTests : IDisposable
     public async Task Reads_limited_per_address()
     {
         // Trying codes in bulk: beyond the limit, refused, whether the code exists or not.
-        var http = Server(readsPerMinute: 3);
+        var http = Server(("RATE_READS_PER_MINUTE", "3"));
         var t = await Create(http);
         var statuses = new List<HttpStatusCode>();
         foreach (var code in new[] { t.Code, "ZZZZZZ", "YYYYYY", t.Code })

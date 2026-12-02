@@ -1,7 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +14,7 @@ using Olomoc.Tournaments;
 using Olomoc.Tournaments.Stats;
 using Olomoc.Zones;
 using Xunit;
+using static Olomoc.Tests.TestServers;
 
 namespace Olomoc.Tests;
 
@@ -25,40 +24,13 @@ namespace Olomoc.Tests;
 /// </summary>
 public sealed class OnlineResultsApiTests : IAsyncDisposable
 {
-    private readonly string _data = Path.Combine(Path.GetTempPath(), "olomoc-results-" + Guid.NewGuid().ToString("N"));
-    private readonly List<WebApplicationFactory<Program>> _servers = new();
-    private readonly List<HubConnection> _hubs = new();
+    private readonly TestServers _servers = new();
 
-    public async ValueTask DisposeAsync()
-    {
-        foreach (var hub in _hubs) await hub.DisposeAsync();
-        _servers.ForEach(s => s.Dispose());
-        TestDb.Delete(_data);
-    }
+    public ValueTask DisposeAsync() => _servers.DisposeAsync();
 
-    private WebApplicationFactory<Program> Server()
-    {
-        var server = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseSetting("DATA_DIR", _data)
-            .UseSetting("RATE_CREATE_PER_HOUR", "1000"));
-        _servers.Add(server);
-        return server;
-    }
+    private WebApplicationFactory<Program> Server() => _servers.Start();
 
-    private async Task<HubConnection> Connect(WebApplicationFactory<Program> server)
-    {
-        var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(server.Server.BaseAddress, "/hubs/online"), o =>
-            {
-                o.HttpMessageHandlerFactory = _ => server.Server.CreateHandler();
-                o.Transports = HttpTransportType.LongPolling;
-            })
-            .AddJsonProtocol(o => TournamentJson.Configure(o.PayloadSerializerOptions))
-            .Build();
-        await hub.StartAsync();
-        _hubs.Add(hub);
-        return hub;
-    }
+    private Task<HubConnection> Connect(WebApplicationFactory<Program> server) => _servers.Hub(server);
 
     private static Task<OnlineView?> View(HubConnection hub) => hub.InvokeAsync<OnlineView?>("GetView");
 
@@ -67,13 +39,6 @@ public sealed class OnlineResultsApiTests : IAsyncDisposable
         var r = await hub.InvokeAsync<OnlineResult>("Send", command);
         Assert.True(r.Ok, string.Join(", ", r.Problems.Select(p => p.Key)));
     }
-
-    private static async Task<T> Read<T>(HttpResponseMessage response)
-    {
-        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return (await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options))!;
-    }
-
 
     /// <summary>Both players joined and ready: initiative rolled, agenda chosen, then a Bile at 3 for seat 1 (game over).</summary>
     private static async Task PlayToTheEnd(HubConnection a, HubConnection b, int vpA = 0)
@@ -166,7 +131,7 @@ public sealed class OnlineResultsApiTests : IAsyncDisposable
         // Not changed from the zone; corrected from the game: the same row.
         var refused = await http.PutAsJsonAsync($"/api/zones/{zone}/games/{game.Id}", game.Game, TournamentJson.Options);
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Equal("zoneGameFromOnline", (await refused.Content.ReadFromJsonAsync<ProblemList>(TournamentJson.Options))!.Problems[0].Key);
+        Assert.Equal(["zoneGameFromOnline"], await Keys(refused));
         await Ok(a, new(OnlineCommandType.ConfirmResult, Vp: [8, 2]));
         var corrected = Assert.Single((await Games(http, zone)).Games);
         Assert.Equal((game.Id, 8), (corrected.Id, corrected.Game.A.Vp));

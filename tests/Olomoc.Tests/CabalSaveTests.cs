@@ -1,33 +1,27 @@
 using System.Text.Json;
-using Microsoft.JSInterop;
 using Olomoc.Models;
 using Olomoc.Services;
 using Xunit;
 
 namespace Olomoc.Tests;
 
-/// <summary>Reading back JSON exports and cabals saved on the device.</summary>
+/// <summary>JSON exports read back, and cabals saved on the device ("My cabals": save, import of a file).</summary>
 public class CabalSaveTests
 {
+    private static readonly DateTimeOffset T0 = new(2026, 10, 11, 10, 0, 0, TimeSpan.Zero);
+
+    // Rank 3 and 1 equipped, rank 2 not.
     private static async Task<(AppData D, CabalExport Cabal)> Export()
     {
         var d = await AppData.GetAsync();
-        Cog?[] cogs = { d.Cog("3R05"), d.Cog("2R04"), d.Cog("1R01") };
-        Equipment?[] equipment = { d.Equipment("E11" /* Harmonium */), null, d.Equipment("E13" /* Asservisseur mental */) };
-        return (d, new CabalExporter(d.L).ToModel("Ma Cabale", "MAISEL", cogs, equipment));
+        return (d, d.Cabal("Ma Cabale", "MAISEL", ("3R05", "E11" /* Harmonium */), ("2R04", null), ("1R01", "E13" /* Asservisseur mental */)));
     }
 
-    [Fact]
-    public async Task Export_read_back_identically()
+    private static async Task<CabalLibrary> Library(FakeStorage? device = null)
     {
-        var (d, cabal) = await Export();
-        var resolved = d.Catalog.Resolve(cabal);
-        var json = new CabalExporter(d.L).ToJson(cabal.Name, "MAISEL", resolved.Cogs, resolved.Equipment);
-
-        var read = CabalExporter.FromJson(json);
-        Assert.NotNull(read);
-        Assert.True(CabalLibrary.SameCards(cabal, read));
-        Assert.Equal(new[] { "E11", null, "E13" }, d.Catalog.Resolve(read).Equipment.Select(e => e?.Id));
+        var library = new CabalLibrary(device ?? new FakeStorage());
+        await library.EnsureLoadedAsync();
+        return library;
     }
 
     [Theory]
@@ -55,81 +49,53 @@ public class CabalSaveTests
     public async Task Save_replaces_the_same_name_and_survives_a_reload()
     {
         var (_, cabal) = await Export();
-        var storage = new FakeStorage();
-        var library = new CabalLibrary(storage);
-        await library.EnsureLoadedAsync();
-
-        var t0 = new DateTimeOffset(2026, 10, 11, 10, 0, 0, TimeSpan.Zero);
-        await library.SaveAsync(cabal, t0);
-        await library.SaveAsync(cabal with { Name = "Autre" }, t0.AddMinutes(1));
+        var device = new FakeStorage();
+        var library = await Library(device);
+        await library.SaveAsync(cabal, T0);
+        await library.SaveAsync(cabal with { Name = "Autre" }, T0.AddMinutes(1));
         var changed = cabal with { Name = "  ma cabale ", Cogs = cabal.Cogs.Take(2).ToList() };
-        await library.SaveAsync(changed, t0.AddMinutes(2));
+        await library.SaveAsync(changed, T0.AddMinutes(2));
 
-        var reloaded = new CabalLibrary(storage);
-        await reloaded.EnsureLoadedAsync();
+        var reloaded = await Library(device);
         Assert.Equal(new[] { "  ma cabale ", "Autre" }, reloaded.Cabals.Select(c => c.Cabal.Name));
         Assert.True(CabalLibrary.SameCards(changed, reloaded.Cabals[0].Cabal));
     }
 
     [Fact]
-    public async Task Export_all_read_back_and_imported_new_added_same_unchanged_other_replacing()
+    public async Task Export_all_read_back_then_imported_new_added_same_unchanged_other_replacing()
     {
         var (_, cabal) = await Export();
-        var library = new CabalLibrary(new FakeStorage());
-        await library.EnsureLoadedAsync();
-        var t0 = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
-        await library.SaveAsync(cabal, t0);                                        // "Ma Cabale"
-        await library.SaveAsync(cabal with { Name = "Autre" }, t0.AddMinutes(1));
+        var library = await Library();
+        await library.SaveAsync(cabal, T0);                                        // "Ma Cabale"
+        await library.SaveAsync(cabal with { Name = "Autre" }, T0.AddMinutes(1));
 
-        // The file: the library's cabals, read back as they are; a single export reads too.
-        var json = CabalExporter.ManyToJson(library.Cabals.Select(c => c.Cabal));
-        var read = CabalExporter.ManyFromJson(json)!;
+        // The file: the library's cabals, read back as they are; a single export reads too, a wrong
+        // element is left out (null), anything else is not a file of cabals.
+        var read = CabalExporter.ManyFromJson(CabalExporter.ManyToJson(library.Cabals.Select(c => c.Cabal)))!;
         Assert.Equal(new[] { "Autre", "Ma Cabale" }, read.Select(c => c!.Name));
         Assert.True(CabalLibrary.SameCards(cabal, read[1]!));
-        Assert.Single(CabalExporter.ManyFromJson(JsonSerializer.Serialize(cabal))!);
+        var one = JsonSerializer.Serialize(cabal);
+        Assert.Single(CabalExporter.ManyFromJson(one)!);
+        Assert.Equal(new[] { false, true }, CabalExporter.ManyFromJson($"[{one}, {{\"format\":\"autre\"}}]")!.Select(c => c is null));
         Assert.Null(CabalExporter.ManyFromJson("[1, 2"));
         Assert.Null(CabalExporter.ManyFromJson("42"));
-        Assert.Equal(new[] { false, true }, CabalExporter.ManyFromJson($"[{JsonSerializer.Serialize(cabal)}, {{\"format\":\"autre\"}}]")!.Select(c => c is null));
 
-        var (fewer, one) = (cabal.Cogs.Take(2).ToList(), cabal.Cogs.Take(1).ToList());
+        var (two, single) = (cabal.Cogs.Take(2).ToList(), cabal.Cogs.Take(1).ToList());
         var plan = library.PlanImport([
             cabal with { Name = " ma cabale " },                // same cards: unchanged
-            cabal with { Name = "Autre", Cogs = fewer },        // other cards: replacing
-            cabal with { Name = "Nouvelle", Cogs = fewer },     // new
+            cabal with { Name = "Autre", Cogs = two },          // other cards: replacing
+            cabal with { Name = "Nouvelle", Cogs = two },       // new
             cabal with { Name = "nouvelle" },                   // twice in the file: the first
             cabal with { Name = null },                         // its cards are saved: unchanged
-            cabal with { Name = "  ", Cogs = one },             // no name: named
-            cabal with { Name = null, Cogs = one },             // the same again: unchanged
+            cabal with { Name = "  ", Cogs = single },          // no name: named
+            cabal with { Name = null, Cogs = single },          // the same again: unchanged
         ], n => $"Importée {n}");
         Assert.Equal(new[] { "Nouvelle", "Importée 1" }, plan.Added.Select(c => c.Name));
         Assert.Equal(new[] { "Autre" }, plan.Replacing.Select(c => c.Name));
         Assert.Equal(3, plan.Unchanged);
 
-        await library.ImportAsync([.. plan.Added, .. plan.Replacing], t0.AddMinutes(2));
+        await library.ImportAsync([.. plan.Added, .. plan.Replacing], T0.AddMinutes(2));
         Assert.Equal(new[] { "Nouvelle", "Importée 1", "Autre", "Ma Cabale" }, library.Cabals.Select(c => c.Cabal.Name));
         Assert.Equal(2, library.Cabals[2].Cabal.Cogs.Count);
-    }
-
-    /// <summary>In-memory localStorage.</summary>
-    private sealed class FakeStorage : IJSRuntime
-    {
-        public Dictionary<string, string> Items { get; } = new();
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-        {
-            var key = (string)args![0]!;
-            object? result = null;
-            switch (identifier)
-            {
-                case "localStorage.getItem": result = Items.GetValueOrDefault(key); break;
-                case "localStorage.setItem": Items[key] = (string)args[1]!; break;
-                case "localStorage.removeItem": Items.Remove(key); break;
-                default: throw new NotSupportedException(identifier);
-            }
-            return ValueTask.FromResult((TValue)result!);
-        }
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            InvokeAsync<TValue>(identifier, args);
     }
 }

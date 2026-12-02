@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Olomoc.Accounts;
@@ -11,6 +10,7 @@ using Olomoc.Models;
 using Olomoc.Server.Tournaments;
 using Olomoc.Tournaments;
 using Xunit;
+using static Olomoc.Tests.TestServers;
 
 namespace Olomoc.Tests;
 
@@ -18,46 +18,18 @@ namespace Olomoc.Tests;
 /// Card catalog editor: repository files + admins' changes (DATA_DIR/catalog), drafts served to
 /// admins only, export of the files to commit back.
 /// </summary>
-public sealed class CatalogEditorApiTests : IDisposable
+public sealed class CatalogEditorApiTests : IAsyncDisposable
 {
     private const string Content = "/_content/Olomoc.Shared/";
-    private readonly string _data = Path.Combine(Path.GetTempPath(), "olomoc-catalog-" + Guid.NewGuid().ToString("N"));
-    private readonly List<WebApplicationFactory<Program>> _servers = new();
+    private readonly TestServers _servers = new();
 
-    public void Dispose()
-    {
-        _servers.ForEach(s => s.Dispose());
-        TestDb.Delete(_data);
-    }
+    public ValueTask DisposeAsync() => _servers.DisposeAsync();
 
-    private WebApplicationFactory<Program> Server(string admins = "Root")
-    {
-        var server = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b
-            .UseSetting("DATA_DIR", _data)
-            .UseSetting("SESSION_CHECK_SECONDS", "0")
-            .UseSetting("RATE_ACCOUNTS_PER_HOUR", "1000")
-            .UseSetting("RATE_LOGINS_PER_15_MINUTES", "1000")
-            .UseSetting("RATE_WRITES_PER_MINUTE", "10000")
-            .UseSetting("OLOMOC_ADMINS", admins));
-        _servers.Add(server);
-        return server;
-    }
-
-    /// <summary>Server with the admin account Root (created, then role granted at restart) and a Bob account.</summary>
+    /// <summary>Server with the admin Root and a Bob account (signed in), and a visitor.</summary>
     private async Task<(WebApplicationFactory<Program> Server, HttpClient Admin, HttpClient Player, HttpClient Visitor)> Setup()
     {
-        var first = Server();
-        foreach (var name in new[] { "Root", "Bob" })
-            (await first.CreateClient().PostAsJsonAsync("/api/account/register",
-                new RegisterRequest(name, $"{name}@example.org", "motdepasse", "fr"), TournamentJson.Options)).EnsureSuccessStatusCode();
-        var server = Server();
-        async Task<HttpClient> Login(string name)
-        {
-            var http = server.CreateClient();
-            (await http.PostAsJsonAsync("/api/account/login", new LoginRequest(name, "motdepasse"), TournamentJson.Options)).EnsureSuccessStatusCode();
-            return http;
-        }
-        return (server, await Login("Root"), await Login("Bob"), server.CreateClient());
+        var (server, clients) = await _servers.WithAccounts("Root", "Root", "Bob");
+        return (server, clients[0], clients[1], server.CreateClient());
     }
 
     private static async Task<JsonObject> Get(HttpClient http, string path) =>
@@ -69,8 +41,7 @@ public sealed class CatalogEditorApiTests : IDisposable
     private static string[] Members(JsonObject factions, string code) =>
         factions["factions"]!.AsArray().First(f => f!["code"]!.GetValue<string>() == code)!["cogIds"]!.AsArray().Select(m => m!.GetValue<string>()).ToArray();
 
-    private static Task<HttpResponseMessage> Put(HttpClient http, string url, object body) =>
-        http.PutAsync(url, JsonContent.Create(body, body.GetType(), options: TournamentJson.Options));
+    private static Task<HttpResponseMessage> Put(HttpClient http, string url, object body) => Send(http, HttpMethod.Put, url, body);
 
     private static Cog NewCog(string id = "9R99") => new()
     {
@@ -84,9 +55,6 @@ public sealed class CatalogEditorApiTests : IDisposable
         ["fr"] = new CogText { Name = "Essai Rouage", Title = "Testeur", Abilities = [new AbilityText { Name = "Essayer", GameEffect = "Rien." }] },
         ["en"] = new CogText { Name = "Test Cog", Title = "Tester", Abilities = [new AbilityText { Name = "Try", GameEffect = "Nothing." }] },
     }, ["MAISEL", "LIBUS"], true);
-
-    private static async Task<string[]> Keys(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<ProblemList>(TournamentJson.Options))!.Problems.Select(p => p.Key).ToArray();
 
     private static int Dodge(JsonObject catalog, string id) =>
         catalog["cogs"]!.AsArray().First(c => c!["id"]!.GetValue<string>() == id)!["stats"]!["dodge"]!.GetValue<int>();
@@ -125,7 +93,7 @@ public sealed class CatalogEditorApiTests : IDisposable
         // Deleted (new): disappears; no change left.
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/admin/catalog/cogs/9R99")).StatusCode);
         Assert.DoesNotContain("9R99", Ids(await Get(admin, "data/olomoc-catalog.json"), "cogs"));
-        Assert.False(Directory.EnumerateFiles(Path.Combine(_data, "catalog"), "*.json", SearchOption.AllDirectories).Any());
+        Assert.False(Directory.EnumerateFiles(Path.Combine(_servers.Data, "catalog"), "*.json", SearchOption.AllDirectories).Any());
     }
 
     [Fact]

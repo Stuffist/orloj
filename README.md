@@ -1183,7 +1183,8 @@ two-line Caddy example is in [Deployment](#generic-any-instance).
 **`tests/Olomoc.Tests`** — legality, search, export, save, play mode, language consistency,
 events (standings, pairings, rules), online games (rules, hub), admin panel; references
 `Olomoc.Shared` and reads its static files from disk; host started in memory
-(`WebApplicationFactory`) for the site's routes and the APIs (events, accounts, card
+(`WebApplicationFactory`, `TestServers`: rate limits lifted, one temporary data folder per test,
+a new server = a restart) for the site's routes and the APIs (events, accounts, card
 catalog, admin; temporary data folder, emails written to disk).
 
 ## License

@@ -39,13 +39,7 @@ public class ZoneTests
         return ZoneRules.CheckGame(game, zone ?? OpenZone, d.Catalog, Today, manager).Problems.Select(p => p.Key).ToArray();
     }
 
-    private static async Task<CabalExport> MaiselCabal()
-    {
-        var d = await AppData.GetAsync();
-        return new CabalExporter(d.L).ToModel("Assaut", "MAISEL",
-            new Cog?[] { d.Cog("1R01"), d.Cog("2R08"), d.Cog("3R06") },
-            new Equipment?[] { d.Equipment("E11" /* Harmonium */), d.Equipment("D01" /* Carapace */), d.Equipment("E03" /* Phéromones */) });
-    }
+    private static async Task<CabalExport> MaiselCabal() => (await AppData.GetAsync()).Cabal("Assaut", "MAISEL", AppData.Assault);
 
     // ---- Rules ----
 

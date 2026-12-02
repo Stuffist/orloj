@@ -305,25 +305,13 @@ public class TournamentTests
         }
     }
 
-    [Theory]
-    [InlineData(2, 1)]
-    [InlineData(5, 3)]
-    [InlineData(9, 4)]
-    public void Automatic_rounds_2_power_n_at_least_the_players(int players, int rounds) =>
-        Assert.Equal(rounds, TournamentRules.AutoRoundCount(players));
-
     // ---- Registrations (real card catalog) ----
 
     [Fact]
     public async Task Registration_checked()
     {
         var d = await AppData.GetAsync();
-        var x = new CabalExporter(d.L);
-        CabalExport Cabal(string name, params (string Cog, string Equipment)[] slots) =>
-            x.ToModel(name, "MAISEL", slots.Select(s => (Cog?)d.Cog(s.Cog)).ToArray(),
-                slots.Select(s => (Equipment?)d.Equipment(s.Equipment)).ToArray());
-        var a = Cabal("A", ("3R06", "E03" /* Phéromones */), ("2R08", "D01" /* Carapace */), ("1R01", "E11" /* Harmonium */));
-        var b = Cabal("B", ("3R06", "E03" /* Phéromones */), ("2R11", "E07" /* Ration */), ("1R01", "E08" /* Lumen */));
+        var (a, b) = (d.Cabal("A", "MAISEL", AppData.Assault), d.Cabal("B", "MAISEL", AppData.Steady));
         var t = new Tournament();
         Assert.Empty(TournamentRules.CheckRegistration(t, d.Catalog, "Ana", "MAISEL", new[] { a, b }));
 

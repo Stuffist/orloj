@@ -42,6 +42,22 @@ public sealed class AppData
     /// <summary>Equipment/boon by its id (stable, unlike the name, which the editor can change).</summary>
     public Equipment Equipment(string id) => Catalog.EquipmentById(id) ?? throw new ArgumentException($"unknown equipment/boon: {id}");
 
+    /// <summary>
+    /// Legal Maisel cabal, rank 1 to 3: Petra Kantor (Harmonium), Le Chasseur (Carapace; of the Axis,
+    /// recruited through Harmonium), Bohdan Gross (Phéromones).
+    /// </summary>
+    public static readonly (string Cog, string? Card)[] Assault = [("1R01", "E11"), ("2R08", "D01"), ("3R06", "E03")];
+
+    /// <summary>Another legal Maisel cabal: Petra Kantor (Lumen), Lukas (Ration), Bohdan Gross (Phéromones).</summary>
+    public static readonly (string Cog, string? Card)[] Steady = [("1R01", "E08"), ("2R11", "E07"), ("3R06", "E03")];
+
+    /// <summary>A cabal of these slots (cog, equipment/boon or none), names in the current language.</summary>
+    public CabalExport Cabal(string? name, string? faction, params (string Cog, string? Card)[] slots) =>
+        new CabalExporter(L).ToModel(name, faction, Cogs(slots), Cards(slots));
+
+    public Cog?[] Cogs(params (string Cog, string? Card)[] slots) => slots.Select(s => (Cog?)Cog(s.Cog)).ToArray();
+    public Equipment?[] Cards(params (string Cog, string? Card)[] slots) => slots.Select(s => s.Card is null ? null : (Equipment?)Equipment(s.Card)).ToArray();
+
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CabalExport> _legal = new();
 
     /// <summary>

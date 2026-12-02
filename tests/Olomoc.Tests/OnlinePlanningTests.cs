@@ -27,7 +27,7 @@ public class OnlinePlanningTests
         var min = ministry ?? hand.First(c => c.StartsWith("min:") && CardDecks.Ministry(c[4..])!.Axe);
         var slot = CardDecks.Ministry(min[4..])!.Slot ?? 5;
         var others = new Queue<string>([.. acts, "prop:1"]);
-        return Enumerable.Range(1, 5).Select(i => i == slot ? min : others.Dequeue()).ToList();
+        return Enumerable.Range(1, 5).Select(string? (i) => i == slot ? min : others.Dequeue()).ToList();
     }
 
     [Fact]

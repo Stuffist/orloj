@@ -1,4 +1,3 @@
-using Microsoft.JSInterop;
 using Olomoc.Accounts;
 using Olomoc.Models;
 using Olomoc.Services;
@@ -15,7 +14,8 @@ public class CabalSyncTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static CabalExport Cabal(string name, string cog = "3R06") =>
+    /// <summary>A cabal of one cog (enough for the synchronization: the name and the cards).</summary>
+    internal static CabalExport Cabal(string name, string cog = "3R06") =>
         new(CabalExport.FormatId, CabalExport.CurrentVersion, "fr", name, new CodeName("MAISEL", "Ligue de Maisel"),
             [new CabalSlot(3, new IdName(cog, "Rouage"), null)]);
 
@@ -143,27 +143,5 @@ public class CabalSyncTests
 
         public Task<AccountResult<bool>> SetCabalVisibilityAsync(string name, bool isPublic) =>
             Task.FromResult(new AccountResult<bool>(true, []));
-    }
-
-    /// <summary>In-memory localStorage.</summary>
-    private sealed class FakeStorage : IJSRuntime
-    {
-        private readonly Dictionary<string, string> _items = new();
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
-        {
-            var key = (string)args![0]!;
-            object? result = null;
-            switch (identifier)
-            {
-                case "localStorage.getItem": result = _items.GetValueOrDefault(key); break;
-                case "localStorage.setItem": _items[key] = (string)args[1]!; break;
-                default: throw new NotSupportedException(identifier);
-            }
-            return ValueTask.FromResult((TValue)result!);
-        }
-
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            InvokeAsync<TValue>(identifier, args);
     }
 }

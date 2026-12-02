@@ -18,14 +18,11 @@ internal static class OnlineTestGame
     public static readonly Lazy<TableManifest> Manifest = new(() =>
         JsonSerializer.Deserialize<TableManifest>(File.ReadAllText(Path.Combine(AppData.WwwRoot, "data", "olomoc-table.json")), TableAssets.Json)!);
 
-    /// <summary>A: Phéromones, Carapace, Harmonium; B: Phéromones, Ration, Harmonium.</summary>
+    /// <summary>A: <see cref="AppData.Assault"/> (Phéromones, Carapace, Harmonium); B: <see cref="AppData.Steady"/> (Phéromones, Ration, Lumen).</summary>
     public static async Task<(AppData D, CabalExport A, CabalExport B)> Cabals()
     {
         var d = await AppData.GetAsync();
-        var x = new CabalExporter(d.L);
-        CabalExport Cabal(string name, params (string Cog, string Equipment)[] slots) =>
-            x.ToModel(name, "MAISEL", slots.Select(s => (Cog?)d.Cog(s.Cog)).ToArray(), slots.Select(s => (Equipment?)d.Equipment(s.Equipment)).ToArray());
-        return (d, Cabal("A", ("3R06", "E03"), ("2R08", "D01"), ("1R01", "E11")), Cabal("B", ("3R06", "E03"), ("2R11", "E07"), ("1R01", "E11")));
+        return (d, d.Cabal("A", "MAISEL", AppData.Assault), d.Cabal("B", "MAISEL", AppData.Steady));
     }
 
     public static OnlineGame NewGame() => new() { Code = "ABCDEF", Seats = { new Seat(), new Seat() } };

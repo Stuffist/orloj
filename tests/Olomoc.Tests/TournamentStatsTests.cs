@@ -49,11 +49,7 @@ public class TournamentStatsTests
     [Fact]
     public async Task Anonymous_archive_of_a_tournament()
     {
-        var d = await AppData.GetAsync();
-        var x = new Olomoc.Services.CabalExporter(d.L);
-        var cabal = x.ToModel("Secrète", "MAISEL",
-            new Cog?[] { d.Cog("3R06"), d.Cog("2R08"), d.Cog("1R01") },
-            new Equipment?[] { d.Equipment("E03" /* Phéromones */), d.Equipment("D01" /* Carapace */), d.Equipment("E11" /* Harmonium */) });
+        var cabal = (await AppData.GetAsync()).Cabal("Secrète", "MAISEL", AppData.Assault);
         var t = new Tournament
         {
             Code = "BBBBBB", Name = "Open", CabalsPerPlayer = 1, Phase = TournamentPhase.Finished,

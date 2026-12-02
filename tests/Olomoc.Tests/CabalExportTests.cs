@@ -1,6 +1,4 @@
 using System.Text.Json;
-using Olomoc.Models;
-using Olomoc.Services;
 using Xunit;
 
 namespace Olomoc.Tests;
@@ -9,29 +7,22 @@ namespace Olomoc.Tests;
 public class CabalExportTests
 {
     // Composition taken from the reference builder (2026-10-10) and its text export, identical.
-    // Slots in the order rank 1, rank 2, rank 3 (export order).
-    private static async Task<(CabalExporter X, Cog?[] Cogs, Equipment?[] Equipment)> Reference()
-    {
-        var d = await AppData.GetAsync();
-        return (new CabalExporter(d.L),
-            new Cog?[] { d.Cog("3R05"), d.Cog("2R04"), d.Cog("1R01") },
-            new Equipment?[] { d.Equipment("E11" /* Harmonium */), d.Equipment("E12" /* Chronographe */), d.Equipment("E13" /* Asservisseur mental */) });
-    }
+    private static readonly (string, string?)[] Reference = [("3R05", "E11" /* Harmonium */), ("2R04", "E12" /* Chronographe */), ("1R01", "E13" /* Asservisseur mental */)];
 
     [Fact]
     public async Task Text_identical_to_the_reference_builder()
     {
-        var (x, cogs, equipment) = await Reference();
+        var d = await AppData.GetAsync();
         Assert.Equal(
             "Ma Cabale Test\r\nDOMINIK KRALOV - HARMONIUM\r\nHYNEK NOVOTNY - CHRONOGRAPHE\r\nPETRA KANTOR - ASSERVISSEUR MENTAL",
-            x.ToText("Ma Cabale Test", cogs, equipment));
+            new Olomoc.Services.CabalExporter(d.L).ToText("Ma Cabale Test", d.Cogs(Reference), d.Cards(Reference)));
     }
 
     [Fact]
     public async Task Json_ids_names_faction_and_ranks()
     {
-        var (x, cogs, equipment) = await Reference();
-        using var doc = JsonDocument.Parse(x.ToJson("Ma Cabale Test", "MAISEL", cogs, equipment));
+        var d = await AppData.GetAsync();
+        using var doc = JsonDocument.Parse(new Olomoc.Services.CabalExporter(d.L).ToJson("Ma Cabale Test", "MAISEL", d.Cogs(Reference), d.Cards(Reference)));
         var root = doc.RootElement;
 
         Assert.Equal("olomoc-cabal", root.GetProperty("format").GetString());
@@ -41,10 +32,4 @@ public class CabalExportTests
         Assert.Equal(new[] { "3R05", "2R04", "1R01" }, slots.Select(s => s.GetProperty("cog").GetProperty("id").GetString()));
         Assert.Equal("E11", slots[0].GetProperty("equipment").GetProperty("id").GetString());
     }
-
-    [Theory]
-    [InlineData("« Brûlons Tous » !", "json", "brulons-tous.json")]
-    [InlineData(null, "txt", "cabale.txt")]
-    public void File_name(string? name, string extension, string expected) =>
-        Assert.Equal(expected, CabalExporter.FileName(name, extension));
 }

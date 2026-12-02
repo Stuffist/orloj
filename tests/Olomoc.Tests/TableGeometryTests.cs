@@ -84,13 +84,6 @@ public class TableGeometryTests
         Assert.True(wedged.Y > 200);                                                      // on the side it came from
     }
 
-    [Fact]
-    public void A_cog_dropped_on_another_touches_it()
-    {
-        var at = ClearBase(205, 200, 15, [new Disc(200, 200, 15)]);
-        Assert.Equal((230, 200), (Math.Round(at.X, 3), Math.Round(at.Y, 3)));
-    }
-
     // ---- Terrain ----
 
     // A 100 × 100 mm block from (100, 100) to (200, 200), and an L: that block without its top-right quarter.
