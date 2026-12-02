@@ -31,6 +31,8 @@ var web = Path.Combine(root, "src", "Olomoc.Shared", "wwwroot");
 var output = Path.Combine(web, TableManifest.Images.TrimEnd('/'));
 const double PxPerMm = 30 / TableManifest.MmPerInch;
 const double ObjectiveBase = 30, PushTemplate = 25, HostileBase = 30, GargoyleBase = 50;
+// A terrain piece's outline: its pixels from this opacity (0 to 255; the drop shadows are fainter).
+const byte AlphaThreshold = 160;
 
 using var module = ZipFile.OpenRead(args[0]);
 var build = XDocument.Parse(Read(module, "buildFile.xml"));
@@ -66,7 +68,7 @@ foreach (var (name, definition) in slots)
     if (Copy(file, "terrain", id) is not { } path) continue;           // same image already imported
     var (w, h) = Size(file);
     terrain.Add(new TableTerrain(id, type, number, path, Mm(w), Mm(h), !name.Contains("non obstruant", StringComparison.OrdinalIgnoreCase),
-        int.Parse(level.Groups[1].Value), Outline(definition)));
+        int.Parse(level.Groups[1].Value), ImageOutline(Bytes(file)!) ?? Outline(definition)));
 }
 
 // ---- Markers: objectives, PoliSec and black cubes, Fiel, player markers, the hostiles (Rogue, Parasite, Gargoyle) ----
@@ -212,6 +214,128 @@ string? Match(string name)
     if (names.Where(n => Normal(n.Name) == wanted).Select(n => n.Id).Distinct().ToList() is [var exact]) return exact;
     var words = wanted.Split(' ');
     return names.Where(n => words.All(Normal(n.Name).Split(' ').Contains)).Select(n => n.Id).Distinct().ToList() is [var single] ? single : null;
+}
+
+// Outline of a terrain piece drawn in its image (what blocks the miniatures on the table): the
+// largest opaque shape (alpha from AlphaThreshold: the soft drop shadow left out), its small gaps
+// closed, its holes filled, traced along the pixels' edges and simplified; in mm from the centre.
+// The module's own outlines (nonRect2) are not always drawn on the piece's image (the bunker's,
+// the first crates' and barrels' are 1.4 times too big): only for an image that cannot be read.
+static IReadOnlyList<double[]>? ImageOutline(byte[] png)
+{
+    if (Alpha(png) is not { } image) return null;
+    var (w, h, alpha) = image;
+    var mask = new bool[w * h];
+    for (var i = 0; i < mask.Length; i++) mask[i] = alpha[i] >= AlphaThreshold;
+    mask = Erode(Dilate(mask, w, h), w, h);                         // gaps of a pixel or two closed
+    // The largest shape (4-connected): stray pixels and small bits of shadow left out.
+    var label = new int[w * h];
+    var (best, bestSize) = (0, 0);
+    for (int start = 0, next = 1; start < mask.Length; start++)
+    {
+        if (!mask[start] || label[start] != 0) continue;
+        var (size, queue) = (0, new Queue<int>([start]));
+        label[start] = next;
+        while (queue.TryDequeue(out var p))
+        {
+            size++;
+            var (x, y) = (p % w, p / w);
+            foreach (var q in new[] { x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1 })
+                if (q >= 0 && mask[q] && label[q] == 0) { label[q] = next; queue.Enqueue(q); }
+        }
+        if (size > bestSize) (best, bestSize) = (next, size);
+        next++;
+    }
+    if (bestSize < 9) return null;
+    bool In(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && label[y * w + x] == best;
+
+    // Along the edges of its pixels, the shape on the right (y down): from the top-left corner of its
+    // first pixel, heading right; at each corner, left if the pixel ahead on the left is in it, else
+    // straight if the one ahead on the right is, else right. Its corners where the heading changes.
+    int[] dx = [1, 0, -1, 0], dy = [0, 1, 0, -1];
+    var first = Array.IndexOf(label, best);
+    var (cx, cy, d) = (first % w, first / w, 0);
+    var corners = new List<(double X, double Y)>();
+    for (var steps = 0; steps < 4 * (w + 1) * (h + 1); steps++)
+    {
+        // The two pixels ahead of the corner (cx, cy): on the left and on the right of the heading.
+        var (left, right) = d switch
+        {
+            0 => (In(cx, cy - 1), In(cx, cy)),
+            1 => (In(cx, cy), In(cx - 1, cy)),
+            2 => (In(cx - 1, cy), In(cx - 1, cy - 1)),
+            _ => (In(cx - 1, cy - 1), In(cx, cy - 1)),
+        };
+        var turn = left ? (d + 3) % 4 : right ? d : (d + 1) % 4;
+        if (steps > 0 && cx == first % w && cy == first / w && turn == 0) break;
+        if (turn != d || steps == 0) corners.Add((cx, cy));
+        d = turn;
+        (cx, cy) = (cx + dx[d], cy + dy[d]);
+    }
+    return Simplify([.. corners, corners[0]], 1.0)[..^1]
+        .Select(p => new[] { Mm(p.X - w / 2.0), Mm(p.Y - h / 2.0) }).ToList();
+}
+
+// The alpha of each pixel of an 8-bit RGBA PNG, not interlaced (the terrain's images); null for another kind.
+static (int W, int H, byte[] Alpha)? Alpha(byte[] png)
+{
+    static int Int(byte[] b, int i) => b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3];
+    if (png.Length < 33 || png[0] != 0x89 || png[24] != 8 || png[25] != 6 || png[28] != 0) return null;
+    var (w, h) = (Int(png, 16), Int(png, 20));
+    using var compressed = new MemoryStream();
+    for (var i = 8; i + 8 <= png.Length;)
+    {
+        var (length, type) = (Int(png, i), Encoding.ASCII.GetString(png, i + 4, 4));
+        if (type == "IDAT") compressed.Write(png, i + 8, length);
+        if (type == "IEND") break;
+        i += 12 + length;
+    }
+    compressed.Position = 0;
+    using var inflate = new ZLibStream(compressed, CompressionMode.Decompress);
+    using var raw = new MemoryStream();
+    inflate.CopyTo(raw);
+    var data = raw.ToArray();
+    var stride = w * 4;
+    var (previous, line) = (new byte[stride], new byte[stride]);
+    var alpha = new byte[w * h];
+    for (var y = 0; y < h; y++)
+    {
+        var filter = data[y * (stride + 1)];
+        Array.Copy(data, y * (stride + 1) + 1, line, 0, stride);
+        for (var i = 0; i < stride; i++)
+        {
+            int a = i >= 4 ? line[i - 4] : 0, b = previous[i], c = i >= 4 ? previous[i - 4] : 0;
+            var p = a + b - c;
+            var paeth = Math.Abs(p - a) <= Math.Abs(p - b) && Math.Abs(p - a) <= Math.Abs(p - c) ? a : Math.Abs(p - b) <= Math.Abs(p - c) ? b : c;
+            line[i] = (byte)(line[i] + filter switch { 1 => a, 2 => b, 3 => (a + b) / 2, 4 => paeth, _ => 0 });
+        }
+        for (var x = 0; x < w; x++) alpha[y * w + x] = line[x * 4 + 3];
+        (previous, line) = (line, previous);
+    }
+    return (w, h, alpha);
+}
+
+// A pixel added around the shape (a 3 × 3 square), then taken off: its small gaps closed.
+static bool[] Dilate(bool[] m, int w, int h) => Morph(m, w, h, any: true);
+static bool[] Erode(bool[] m, int w, int h) => Morph(m, w, h, any: false);
+
+static bool[] Morph(bool[] m, int w, int h, bool any)
+{
+    var result = new bool[m.Length];
+    for (var y = 0; y < h; y++)
+        for (var x = 0; x < w; x++)
+        {
+            var hit = !any;
+            for (var j = -1; j <= 1; j++)
+                for (var i = -1; i <= 1; i++)
+                {
+                    var (px, py) = (x + i, y + j);
+                    var on = px >= 0 && py >= 0 && px < w && py < h && m[py * w + px];
+                    if (any ? on : !on) hit = any;
+                }
+            result[y * w + x] = hit;
+        }
+    return result;
 }
 
 // Outline of the piece (nonRect2 trait), simplified, in mm from the centre; null if none.

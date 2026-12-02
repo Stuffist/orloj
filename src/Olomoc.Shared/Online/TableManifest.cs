@@ -10,7 +10,7 @@ public sealed record TableBoard(string Id, string Image, double Size);
 /// <summary>
 /// A piece of terrain: type ("cuve", "caisse"…, texts "online.table.terrain.{type}") and number in
 /// the module, image and size (mm), obstructing or not, level in the module (1 lowest to 4), outline
-/// (mm, from the centre; for a line of sight to come).
+/// (mm, from the centre: drawn in its image, what blocks the miniatures; for a line of sight to come too).
 /// </summary>
 public sealed record TableTerrain(string Id, string Type, int? Number, string Image, double Width, double Height,
     bool Obstructing, int Level, IReadOnlyList<double[]>? Outline);

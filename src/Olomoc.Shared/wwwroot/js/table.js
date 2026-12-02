@@ -8,8 +8,9 @@
 //   ([data-radius]) comes to touch it; a base dropped near a magnetic template comes to touch it;
 //   shown while dragging;
 // - a miniature's base or a template ([data-blocked]) never goes over an objective, nor a miniature
-//   over another ([data-obstacle]): it slides around them, touching them (the same geometry as
-//   TableGeometry, for the other ways to put down);
+//   over another ([data-obstacle]), a template ([data-capsule]) or solid terrain ([data-outline]):
+//   it slides around them, touching them (the same geometry as TableGeometry, for the other ways to
+//   put down);
 // - press on the board: Clicked(x, y) (placing a piece, deselecting); with the ruler, the distance
 //   from the press to the pointer is drawn until the next press;
 // - drag on the board (no ruler): pan; Ctrl+wheel (a touchpad's pinch too) or zoom(): zoom; the wheel
@@ -314,30 +315,50 @@ window.olomocTable = {
         const obstacles = [...t.svg.querySelectorAll(selector)].filter(el => el !== self)
             .map(el => { const [ox, oy] = T._at(el); return { x: ox, y: oy, r: +el.getAttribute("data-radius") }; });
         if (self.hasAttribute("data-radius")) {
-            // A miniature: the objectives and the other miniatures, and the templates ([data-capsule]),
-            // each one widened by its radius: the points within R of a segment A–B (A = B: a disc).
+            // A miniature: the objectives and the other miniatures, the templates ([data-capsule]) and the
+            // solid terrain ([data-outline]: one shape per side, and its inside), each one widened by its
+            // radius: the points within R of a segment A–B (A = B: a disc). Grouped per obstacle, in a
+            // circle (skipped at once when far).
             const r = +self.getAttribute("data-radius");
-            const shapes = obstacles.map(o => ({ ax: o.x, ay: o.y, bx: o.x, by: o.y, R: o.r + r }));
+            const groups = obstacles.map(o => T._group([{ ax: o.x, ay: o.y, bx: o.x, by: o.y, R: o.r + r }], null));
             for (const el of t.svg.querySelectorAll("[data-capsule]")) {
                 const [cx, cy] = T._at(el), c = T._capsule(el, cx, cy, +(el.getAttribute("data-rotate") || 0));
-                shapes.push({ ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, R: c.R + r });
+                groups.push(T._group([{ ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, R: c.R + r }], null));
             }
-            const closest = (s, px, py) => T._closest({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }, px, py);
-            const free = ([px, py]) => shapes.every(s => { const q = closest(s, px, py); return Math.hypot(px - q.x, py - q.y) >= s.R - tolerance; });
+            for (const el of t.svg.querySelectorAll("[data-outline]")) {
+                if (el === self) continue;
+                const [cx, cy] = T._at(el), a = +(el.getAttribute("data-rotate") || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+                const p = el.getAttribute("data-outline").split(" ").map(s => s.split(",").map(Number))
+                    .map(([px, py]) => ({ x: cx + px * cos - py * sin, y: cy + px * sin + py * cos }));
+                if (p.length < 3) continue;
+                groups.push(T._group(p.map((q, i) => ({ ax: q.x, ay: q.y, bx: p[(i + 1) % p.length].x, by: p[(i + 1) % p.length].y, R: r })), p));
+            }
+            const free = ([px, py]) => groups.every(g => T._free(g, px, py, tolerance));
             if (free([x, y])) return [x, y];
-            // The places touching one (the closest), or two (where their outlines cross).
-            const candidates = shapes.map(s => {
-                const q = closest(s, x, y), d = Math.hypot(x - q.x, y - q.y), l = Math.hypot(s.bx - s.ax, s.by - s.ay);
+            // The places touching one (the closest, on either side), or two (where their outlines
+            // cross): among the obstacles near the base only.
+            const near = groups.flatMap(g => g.shapes).filter(s => T._distance(s, x, y) <= s.R + 2 * r + 10);
+            const candidates = near.flatMap(s => {
+                const q = T._closest(s, x, y), d = Math.hypot(x - q.x, y - q.y), l = Math.hypot(s.bx - s.ax, s.by - s.ay);
                 const [ux, uy] = d > 1e-6 ? [(x - q.x) / d, (y - q.y) / d] : l > 1e-6 ? [-(s.by - s.ay) / l, (s.bx - s.ax) / l] : [0, -1];
-                return [q.x + ux * s.R, q.y + uy * s.R];
+                return [[q.x + ux * s.R, q.y + uy * s.R], [q.x - ux * s.R, q.y - uy * s.R]];
             });
-            for (let i = 0; i < shapes.length; i++)
-                for (let j = i + 1; j < shapes.length; j++)
-                    for (const a of T._outline(shapes[i]))
-                        for (const b of T._outline(shapes[j]))
+            for (let i = 0; i < near.length; i++)
+                for (let j = i + 1; j < near.length; j++)
+                    for (const a of T._outline(near[i]))
+                        for (const b of T._outline(near[j]))
                             candidates.push(...T._cross(a, b));
             const best = candidates.filter(free).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
-            return best || candidates[0];
+            if (best) return best;
+            // Hemmed in: the closest free place on rings around it (a millimetre apart).
+            for (let ring = 1; ring <= 120; ring++) {
+                const steps = Math.ceil(2 * Math.PI * ring / 1.5);
+                for (let k = 0; k < steps; k++) {
+                    const angle = 2 * Math.PI * k / steps, p = [x + ring * Math.sin(angle), y - ring * Math.cos(angle)];
+                    if (free(p)) return p;
+                }
+            }
+            return [x, y];
         }
         for (let pass = 0; pass < 8; pass++) {
             let moved = false;
@@ -353,6 +374,35 @@ window.olomocTable = {
             if (!moved) break;
         }
         return [x, y];
+    },
+
+    // An obstacle (as TableGeometry.Group): its widened shapes, its polygon (terrain: inside it is not
+    // free either), the circle around them.
+    _group(shapes, polygon) {
+        const xs = shapes.flatMap(s => [s.ax, s.bx]), ys = shapes.flatMap(s => [s.ay, s.by]);
+        const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const radius = Math.max(...shapes.flatMap(s => [Math.hypot(s.ax - cx, s.ay - cy), Math.hypot(s.bx - cx, s.by - cy)]))
+            + Math.max(...shapes.map(s => s.R));
+        return { shapes, polygon, cx, cy, radius };
+    },
+
+    _distance(s, px, py) {
+        const q = window.olomocTable._closest(s, px, py);
+        return Math.hypot(px - q.x, py - q.y);
+    },
+
+    _free(g, px, py, tolerance) {
+        const T = window.olomocTable;
+        if (Math.hypot(px - g.cx, py - g.cy) > g.radius) return true;
+        return g.shapes.every(s => T._distance(s, px, py) >= s.R - tolerance) && !(g.polygon && T._inside(g.polygon, px, py));
+    },
+
+    // Inside a polygon (a ray to the right crosses its sides an odd number of times).
+    _inside(p, x, y) {
+        let inside = false;
+        for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+            if ((p[i].y > y) !== (p[j].y > y) && x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x) inside = !inside;
+        return inside;
     },
 
     // The outline of a widened shape: a circle (a disc), or its two end circles and two straight sides
