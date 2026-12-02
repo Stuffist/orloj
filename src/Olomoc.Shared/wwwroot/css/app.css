@@ -301,8 +301,24 @@ body {
     border: 1px solid var(--line); border-radius: 6px; padding: .6rem .7rem;
     font-family: Consolas, "Cascadia Mono", monospace; font-size: .85rem; line-height: 1.45;
 }
-.export-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.export-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: .6rem; }   /* one height: modes, buttons, links */
+.export-actions > .btn { display: inline-flex; align-items: center; justify-content: center; }
 .export-preview { margin-top: .6rem; }
+
+/* Share: the cabal's code (CabalCode), big enough to read out or copy by hand, and its link */
+.share-box {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin-top: .7rem;
+    padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2);
+}
+.share-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.share-code {
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 1.25rem; letter-spacing: .12em; color: var(--ink);
+    user-select: all;
+}
+.share-code.long { font-size: .9rem; letter-spacing: 0; overflow-wrap: anywhere; }
+.share-box .hint { flex-basis: 100%; margin: 0; }
+.share-export { display: inline-flex; align-items: stretch; gap: .4rem; }   /* the format and its copy, together */
+.share-export .export-modes button { padding: .25rem .6rem; font-size: .8rem; }
 .export-preview summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 .export-preview .export-output { margin-top: .5rem; }
 /* Keyword glossary (card catalog editor), collapsed by default */
@@ -334,10 +350,17 @@ body {
 .card-sheet {
     position: relative; width: 100%; aspect-ratio: 297 / 210; background: #fff;
     border-radius: 4px; box-shadow: 0 6px 24px rgba(0, 0, 0, .45); overflow: hidden;
+    container-type: inline-size;      /* the title in cqw: the same size on screen and in print */
 }
 .card-sheet-card, .card-sheet-empty { position: absolute; display: block; }
 .card-sheet-card { object-fit: fill; }
 .card-sheet-empty { border: 1px dashed #c8c8c8; box-sizing: border-box; }
+/* The cabal's name above the cards (CardSheet.TitleStyle: position, size; the PNG draws the same) */
+.card-sheet-title {
+    position: absolute; left: 0; right: 0; transform: translateY(-50%); box-sizing: border-box;
+    text-align: center; color: #1a1a1a; font-weight: 700; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 /* Printing: a single landscape A4 page. The whole document is on the "cards" page (otherwise what
    follows the sheet can open a page in the default format, portrait and empty), limited to its
    height. */
@@ -386,6 +409,8 @@ body {
 .library-import { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; border-top: 1px solid var(--line); padding-top: .7rem; }
 .library-import input[type="file"] { display: none; }
 .library-import .export-warning { margin: 0; }
+.library-import-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.library-import-notice { margin: 0; font-size: .88rem; }
 
 
 /* Play mode: designed for a phone or a tablet lying on the table */

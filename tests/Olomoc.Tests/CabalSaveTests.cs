@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.JSInterop;
 using Olomoc.Models;
 using Olomoc.Services;
@@ -68,6 +69,45 @@ public class CabalSaveTests
         await reloaded.EnsureLoadedAsync();
         Assert.Equal(new[] { "  ma cabale ", "Autre" }, reloaded.Cabals.Select(c => c.Cabal.Name));
         Assert.True(CabalLibrary.SameCards(changed, reloaded.Cabals[0].Cabal));
+    }
+
+    [Fact]
+    public async Task Export_all_read_back_and_imported_new_added_same_unchanged_other_replacing()
+    {
+        var (_, cabal) = await Export();
+        var library = new CabalLibrary(new FakeStorage());
+        await library.EnsureLoadedAsync();
+        var t0 = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
+        await library.SaveAsync(cabal, t0);                                        // "Ma Cabale"
+        await library.SaveAsync(cabal with { Name = "Autre" }, t0.AddMinutes(1));
+
+        // The file: the library's cabals, read back as they are; a single export reads too.
+        var json = CabalExporter.ManyToJson(library.Cabals.Select(c => c.Cabal));
+        var read = CabalExporter.ManyFromJson(json)!;
+        Assert.Equal(new[] { "Autre", "Ma Cabale" }, read.Select(c => c!.Name));
+        Assert.True(CabalLibrary.SameCards(cabal, read[1]!));
+        Assert.Single(CabalExporter.ManyFromJson(JsonSerializer.Serialize(cabal))!);
+        Assert.Null(CabalExporter.ManyFromJson("[1, 2"));
+        Assert.Null(CabalExporter.ManyFromJson("42"));
+        Assert.Equal(new[] { false, true }, CabalExporter.ManyFromJson($"[{JsonSerializer.Serialize(cabal)}, {{\"format\":\"autre\"}}]")!.Select(c => c is null));
+
+        var (fewer, one) = (cabal.Cogs.Take(2).ToList(), cabal.Cogs.Take(1).ToList());
+        var plan = library.PlanImport([
+            cabal with { Name = " ma cabale " },                // same cards: unchanged
+            cabal with { Name = "Autre", Cogs = fewer },        // other cards: replacing
+            cabal with { Name = "Nouvelle", Cogs = fewer },     // new
+            cabal with { Name = "nouvelle" },                   // twice in the file: the first
+            cabal with { Name = null },                         // its cards are saved: unchanged
+            cabal with { Name = "  ", Cogs = one },             // no name: named
+            cabal with { Name = null, Cogs = one },             // the same again: unchanged
+        ], n => $"Importée {n}");
+        Assert.Equal(new[] { "Nouvelle", "Importée 1" }, plan.Added.Select(c => c.Name));
+        Assert.Equal(new[] { "Autre" }, plan.Replacing.Select(c => c.Name));
+        Assert.Equal(3, plan.Unchanged);
+
+        await library.ImportAsync([.. plan.Added, .. plan.Replacing], t0.AddMinutes(2));
+        Assert.Equal(new[] { "Nouvelle", "Importée 1", "Autre", "Ma Cabale" }, library.Cabals.Select(c => c.Cabal.Name));
+        Assert.Equal(2, library.Cabals[2].Cabal.Cogs.Count);
     }
 
     /// <summary>In-memory localStorage.</summary>

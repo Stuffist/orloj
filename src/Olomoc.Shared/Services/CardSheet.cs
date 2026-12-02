@@ -19,6 +19,17 @@ public static class CardSheet
     public static double TopMm => (PageHeightMm - (2 * CardHeightMm + RowGapMm)) / 2;
 
     /// <summary>
+    /// The cabal's name, above the cards: centered, between the cards' left and right edges, its
+    /// middle <see cref="TitleGapMm"/> above them, in letters of <see cref="TitleSizeMm"/> (font size).
+    /// </summary>
+    public const double TitleSizeMm = 9, TitleGapMm = 12;
+    public static double TitleYMm => TopMm - TitleGapMm;
+
+    public static string TitleStyle => string.Create(CultureInfo.InvariantCulture,
+        $"top:{TitleYMm / PageHeightMm * 100:0.###}%;padding:0 {LeftMm / PageWidthMm * 100:0.###}%;" +
+        $"font-size:{TitleSizeMm / PageWidthMm * 100:0.###}cqw");
+
+    /// <summary>
     /// Languages with their own card images (tools/CardImport: img/cards/{language}/, img/offblock/{language}/,
     /// every card there, the French one where the language has none); the others: the French images.
     /// </summary>

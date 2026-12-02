@@ -12,6 +12,13 @@ namespace Olomoc.Services;
 public sealed record CabalSyncReport(DateTimeOffset At, string User, bool FirstSync, int Uploaded, IReadOnlyList<Problem> Problems);
 
 /// <summary>
+/// Cabals of an imported file, sorted: <see cref="Added"/> (new names), <see cref="Replacing"/>
+/// (a saved cabal has the name, other cards: replaced after confirmation), <see cref="Unchanged"/>
+/// (already saved as they are).
+/// </summary>
+public sealed record CabalImportPlan(IReadOnlyList<CabalExport> Added, IReadOnlyList<CabalExport> Replacing, int Unchanged);
+
+/// <summary>
 /// Saved cabals, in the JSON export format (<see cref="CabalExport"/>). The name identifies a
 /// cabal: saving under a name already taken replaces the existing cabal.
 /// <para>
@@ -84,18 +91,62 @@ public sealed class CabalLibrary
     public SavedCabal? Find(string? name) =>
         string.IsNullOrWhiteSpace(name) ? null : _cabals.FirstOrDefault(c => SameName(c.Cabal.Name, name));
 
-    /// <summary>Saves the cabal, which must be named; replaces the one with the same name.</summary>
     /// <summary>
-    /// Saves a cabal (replaces the one of the same name). <paramref name="isPublic"/>: its visibility
-    /// on the account, sent with it (null: public if new, unchanged if replaced).
+    /// Saves a cabal, which must be named (replaces the one of the same name). <paramref name="isPublic"/>:
+    /// its visibility on the account, sent with it (null: public if new, unchanged if replaced).
     /// </summary>
     public async Task SaveAsync(CabalExport cabal, DateTimeOffset now, bool? isPublic = null)
+    {
+        Put(cabal, now, isPublic);
+        await StoreAsync();
+        await SyncAsync();
+    }
+
+    private void Put(CabalExport cabal, DateTimeOffset now, bool? isPublic)
     {
         if (string.IsNullOrWhiteSpace(cabal.Name)) throw new ArgumentException("Cabal without a name.", nameof(cabal));
         var previous = Find(cabal.Name);
         _cabals.RemoveAll(c => SameName(c.Cabal.Name, cabal.Name));
         _cabals.Insert(0, new SavedCabal(now, cabal, Pending: true, Public: isPublic ?? previous?.Public));
         _deleted.RemoveAll(d => SameName(d.Name, cabal.Name));
+    }
+
+    /// <summary>
+    /// What importing these cabals (a file of "Export all") would do. Named by their name (trimmed;
+    /// twice in the file: the first one); without a name: <paramref name="unnamed"/>(1, 2…), unless
+    /// a saved cabal already has the same cards.
+    /// </summary>
+    public CabalImportPlan PlanImport(IEnumerable<CabalExport> cabals, Func<int, string> unnamed)
+    {
+        var (added, replacing, unchanged) = (new List<CabalExport>(), new List<CabalExport>(), 0);
+        var names = new List<string>();
+        var n = 0;
+        bool Taken(string name) => Find(name) is not null || names.Any(t => SameName(t, name));
+        foreach (var cabal in cabals)
+        {
+            var name = cabal.Name?.Trim();
+            if (string.IsNullOrEmpty(name))
+            {
+                if (_cabals.Any(c => SameCards(c.Cabal, cabal)) || added.Any(c => SameCards(c, cabal))) { unchanged++; continue; }
+                do name = unnamed(++n); while (Taken(name));
+            }
+            else if (names.Any(t => SameName(t, name))) continue;
+            names.Add(name);
+            var named = cabal with { Name = name };
+            if (Find(name) is not { } saved) added.Add(named);
+            else if (SameCards(saved.Cabal, named)) unchanged++;
+            else replacing.Add(named);
+        }
+        return new(added, replacing, unchanged);
+    }
+
+    /// <summary>
+    /// Saves several cabals at once (an import), each replacing the one of its name; the first one of
+    /// the list on top. One save on the device, one synchronization.
+    /// </summary>
+    public async Task ImportAsync(IReadOnlyList<CabalExport> cabals, DateTimeOffset now)
+    {
+        for (var i = cabals.Count - 1; i >= 0; i--) Put(cabals[i], now.AddMilliseconds(-i), null);
         await StoreAsync();
         await SyncAsync();
     }
