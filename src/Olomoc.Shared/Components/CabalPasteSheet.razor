@@ -80,6 +80,18 @@
         // List of the possible ones: that of the reading without preference, to allow changing one's mind.
         if (_result is { Cabal: not null } && string.IsNullOrEmpty(Faction) && _pasteFaction is not null)
             _result = _result with { Factions = Import.Parse(_text, null).Factions };
+        if (_result?.Issues.Any(i => i.Key is "noCog" or "unknownLine") == true && !L.AllCardsLoaded)
+            _ = ReadInEveryLanguageAsync();
+    }
+
+    // A line not recognized: perhaps a list exported in another language. Its card names loaded
+    // (once), the text read again.
+    private async Task ReadInEveryLanguageAsync()
+    {
+        try { await L.EnsureAllCardsAsync(); }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException) { return; }   // offline: current and reference names only
+        Read();
+        StateHasChanged();
     }
 
     private Task UseAsync() => _result?.Cabal is { } cabal ? OnUse.InvokeAsync(cabal) : Task.CompletedTask;

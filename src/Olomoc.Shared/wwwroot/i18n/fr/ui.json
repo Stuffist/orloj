@@ -922,7 +922,7 @@
   "pairings.register.compose.title": "Ouvre le constructeur dans un nouvel onglet : la cabale sauvegardée y apparaîtra ici, dans « Mes cabales ».",
   "pairings.register.paste": "Coller…",
   "pairings.paste.title": "Coller la cabale {0}",
-  "pairings.paste.help": "Collez ou tapez un code de partage (12 caractères) ou son lien, ou la liste : une ligne par rouage, « ROUAGE - ÉQUIPEMENT/DON », avec si vous voulez le nom de la cabale en première ligne (format de l’export texte du constructeur et du builder bwaaaanegamesdb). L’export JSON du constructeur est accepté aussi. Majuscules et accents sont sans importance.",
+  "pairings.paste.help": "Collez ou tapez un code de partage (12 caractères) ou son lien, ou la liste : une ligne par rouage, « ROUAGE - ÉQUIPEMENT/DON », avec si vous voulez le nom de la cabale en première ligne (format de l’export texte du constructeur et du builder bwaaaanegamesdb), dans n’importe quelle langue du site. L’export JSON du constructeur est accepté aussi. Majuscules et accents sont sans importance.",
   "pairings.paste.placeholder": "Assaut de nuit\nDOMINIK KRALOV - HARMONIUM\nHYNEK NOVOTNY - CHRONOGRAPHE\nPETRA KANTOR - ASSERVISSEUR MENTAL",
   "pairings.paste.use": "Utiliser cette cabale",
   "import.empty": "Rien à lire.",

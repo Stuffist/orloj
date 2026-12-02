@@ -606,7 +606,9 @@ if it has none; an event dated today or later **never** is (daily check).
   faction; the saved cabal appears in the list when coming back to the tab, without losing what
   was typed) or **pasted** ("Paste…"): a list in the export's text format (one line per cog,
   "COG - EQUIPMENT/BOON", optional name on the first line; bwaaaanegamesdb builder format too),
-  typed by hand or copied, regardless of case, accents or dash, a share code or link, or a JSON export
+  typed by hand or copied, regardless of case, accents or dash, with the card names of any language
+  of the site (the other languages' names loaded on the first unknown line: `LocalizationService.EnsureAllCardsAsync`,
+  about 6 KB compressed each), a share code or link, or a JSON export
   (`Services/CabalImport.cs`). Immediate preview (recognized cards, unknown lines, legality); a
   text valid in several factions makes the player choose theirs. Shared faction and legality
   checked in the browser, then by the server with the same rules as the builder. Everyone can

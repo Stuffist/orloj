@@ -157,6 +157,32 @@ public sealed class LocalizationService
     public string ReferenceName(Cog cog) => _cards.GetValueOrDefault(ReferenceLanguage)?.Cogs.GetValueOrDefault(cog.Id)?.Name ?? cog.Id;
     public string ReferenceName(Equipment e) => _cards.GetValueOrDefault(ReferenceLanguage)?.Equipment.GetValueOrDefault(e.Id)?.Name ?? e.Id;
 
+    /// <summary>
+    /// Card texts of every language of the site loaded (otherwise: the current and reference ones).
+    /// </summary>
+    public bool AllCardsLoaded => Languages.All(lang => _cards.ContainsKey(lang.Code));
+
+    private Task? _loadingAll;
+
+    /// <summary>
+    /// Loads the card texts of the other languages (a list pasted in another language than the
+    /// displayed one: <see cref="CabalImport"/>). Once, on demand: about 6 KB compressed per language.
+    /// </summary>
+    public Task EnsureAllCardsAsync()
+    {
+        // Failed (offline): tried again at the next call.
+        if (_loadingAll is { IsFaulted: true }) _loadingAll = null;
+        return _loadingAll ??= Task.WhenAll(Languages.Select(lang => EnsureCardsAsync(lang.Code)));
+    }
+
+    /// <summary>Names of the card in every loaded language: the current one first, then the reference, then the others.</summary>
+    public IEnumerable<string> AllNames(Cog cog) => LoadedTexts().Select(t => t.Cogs.GetValueOrDefault(cog.Id)?.Name).OfType<string>();
+    public IEnumerable<string> AllNames(Equipment e) => LoadedTexts().Select(t => t.Equipment.GetValueOrDefault(e.Id)?.Name).OfType<string>();
+
+    private IEnumerable<CardTexts> LoadedTexts() =>
+        new[] { Current, ReferenceLanguage }.Concat(_cards.Keys).Distinct()
+            .Select(lang => _cards.GetValueOrDefault(lang)).OfType<CardTexts>();
+
     /// <summary>Searchable text of a cog: name and title in the current and reference languages.</summary>
     public string SearchText(Cog cog)
     {

@@ -20,8 +20,10 @@ public sealed record ImportResult(CabalExport? Cabal, IReadOnlyList<ImportIssue>
 /// Cabal pasted or typed by hand: share code or link (<see cref="CabalCode"/>), JSON export
 /// (<see cref="CabalExporter.FromJson"/>), or text in
 /// the export format (builder bwaaaanegamesdb.fr): optional cabal name on the first line, then one
-/// line per cog, "COG - EQUIPMENT/BOON" or "COG" alone. Names are recognized in the current or the
-/// reference language, ignoring case, accents, spaces and the kind of dash. Faction: the given
+/// line per cog, "COG - EQUIPMENT/BOON" or "COG" alone. Names are recognized in every language whose card
+/// texts are loaded (the current and reference ones; the others once
+/// <see cref="LocalizationService.EnsureAllCardsAsync"/> has run: CabalPasteSheet, on an unknown line),
+/// ignoring case, accents, spaces and the kind of dash. Faction: the given
 /// one, otherwise the one where the cabal is closest to legal.
 /// </summary>
 public sealed class CabalImport(CatalogService catalog, LocalizationService l, CabalExporter exporter)
@@ -40,8 +42,8 @@ public sealed class CabalImport(CatalogService catalog, LocalizationService l, C
         var code = CabalCode.TryRead(trimmed, catalog);
         if (code?.Cabal is { } decoded) return FromCode(decoded, faction);
 
-        var cogsByName = Index(catalog.Catalog.Cogs.Where(c => !c.Scenario), c => new[] { l.CogName(c).Text, l.ReferenceName(c) });
-        var equipmentByName = Index(catalog.Catalog.Equipment, e => new[] { l.EquipmentName(e).Text, l.ReferenceName(e) });
+        var cogsByName = Index(catalog.Catalog.Cogs.Where(c => !c.Scenario), c => l.AllNames(c).DefaultIfEmpty(c.Id).ToArray());
+        var equipmentByName = Index(catalog.Catalog.Equipment, e => l.AllNames(e).DefaultIfEmpty(e.Id).ToArray());
 
         string? name = null;
         var issues = new List<ImportIssue>();

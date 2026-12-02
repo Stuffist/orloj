@@ -922,7 +922,7 @@
   "pairings.register.compose.title": "Opens the builder in a new tab: the saved cabal will then appear here, in “My cabals”.",
   "pairings.register.paste": "Paste…",
   "pairings.paste.title": "Paste cabal {0}",
-  "pairings.paste.help": "Paste or type a share code (12 characters) or its link, or the list: one line per cog, “COG - EQUIPMENT/BOON”, optionally with the cabal name on the first line (the builder’s text export format, also used by bwaaaanegamesdb). The builder’s JSON export is accepted too. Case and accents do not matter.",
+  "pairings.paste.help": "Paste or type a share code (12 characters) or its link, or the list: one line per cog, “COG - EQUIPMENT/BOON”, optionally with the cabal name on the first line (the builder’s text export format, also used by bwaaaanegamesdb), in any language of the site. The builder’s JSON export is accepted too. Case and accents do not matter.",
   "pairings.paste.placeholder": "Night raid\nDOMINIK KRALOV - HARMONIUM\nHYNEK NOVOTNY - CHRONOGRAPHE\nPETRA KANTOR - ASSERVISSEUR MENTAL",
   "pairings.paste.use": "Use this cabal",
   "import.empty": "Nothing to read.",
