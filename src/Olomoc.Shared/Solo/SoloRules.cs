@@ -129,7 +129,7 @@ public static class SoloRules
         or OnlineCommandType.RemovePiece or OnlineCommandType.SetAuras or OnlineCommandType.SetMagnet or OnlineCommandType.SetLock
         or OnlineCommandType.SetClaim or OnlineCommandType.RollDice or OnlineCommandType.RerollDice or OnlineCommandType.SetDiceThreshold
         or OnlineCommandType.Mechanism or OnlineCommandType.ReshuffleArtifact or OnlineCommandType.IndraSwap
-        or OnlineCommandType.SetPlanning or OnlineCommandType.RevealPhase;
+        or OnlineCommandType.SetPlanning or OnlineCommandType.RevealPhase or OnlineCommandType.PassMechanism;
 
     /// <summary>
     /// A command of the player (seat 0), then what the System does about it: its end of cycle with the
@@ -169,6 +169,7 @@ public static class SoloRules
             solo.Cycle = g.Cycle;
             solo.Played.Clear();
             solo.Used.Clear();
+            solo.Generic.Clear();
             solo.Turn = null;
         }
         if (type == OnlineCommandType.RevealPhase) Revealed(g, random, now);
@@ -229,6 +230,8 @@ public static class SoloRules
         if (g.Solo is not { } solo || g.Step != OnlineStep.Cycle || OnlineRules.IsOver(g)) return Problem.Of("onlineStep");
         if (Unplayed(g) is not { } phase) return Problem.Of("soloNoPhase");
         if (solo.Turn is { Done: false }) return Problem.Of("soloTurn");
+        // Equal ranks: the priority first (a Mécanisme drawn or passed), to know who plays first.
+        if (PlanningRules.PendingTie(g) == phase) return Problem.Of("soloTie");
         var card = g.Planning!.Slots[S].ElementAtOrDefault(phase) ?? "";
         var turn = new SoloTurn { Phase = phase, Card = card };
         solo.Turn = turn;
@@ -349,25 +352,30 @@ public static class SoloRules
                 }
                 break;
 
-            case SoloActionKind.Melee when target is not null && state.Actions >= MeleeCost:
+            case SoloActionKind.Melee when target is not null && state.Actions >= MeleeCost
+                                           && SoloLimits.Left(s, a.CogId, GenericAbility.Attack) && SoloGeometry.Engaged(me, target):
                 state.Actions -= MeleeCost;
+                SoloLimits.Count(s, a.CogId, GenericAbility.Attack);
                 g.Solo!.Attackers[target.CogId] = a.CogId;
                 Attack(g, turn, "melee", a.CogId, target);
                 break;
 
-            case SoloActionKind.Charge when target is not null && state.Actions >= ChargeCost
+            case SoloActionKind.Charge when target is not null && state.Actions >= ChargeCost && SoloLimits.Left(s, a.CogId, GenericAbility.Charge)
                                             && SoloGeometry.ChargeEnd(s.Board, me, target, s.Quarter) is { } end:
                 state.Actions -= ChargeCost;
+                SoloLimits.Count(s, a.CogId, GenericAbility.Charge);
                 MoveTo(g, me.PieceId, me.At, end);
                 g.Solo!.Attackers[target.CogId] = a.CogId;
                 Attack(g, turn, "charge", a.CogId, target);
                 break;
 
-            case SoloActionKind.Advance when target is not null && state.Actions >= AdvanceCost:
+            case SoloActionKind.Advance when target is not null && state.Actions >= AdvanceCost && SoloLimits.Left(s, a.CogId, GenericAbility.Advance)
+                                             && SoloGeometry.MoveToward(s.Board, me, target.At, target.Radius, SoloGeometry.Advance, s.Quarter) is { } to
+                                             && Point.Distance(to, me.At) >= 1:
                 state.Actions -= AdvanceCost;
-                var to = SoloGeometry.MoveToward(s.Board, me, target.At, target.Radius, SoloGeometry.Advance, s.Quarter);
+                SoloLimits.Count(s, a.CogId, GenericAbility.Advance);
                 var distance = MoveTo(g, me.PieceId, me.At, to);
-                Step(g, turn, distance > 0 ? "advance" : "advance.blocked", Cog(a.CogId), Cog(target.CogId), Inches(distance));
+                Step(g, turn, "advance", Cog(a.CogId), Cog(target.CogId), Inches(distance));
                 break;
 
             default:
@@ -395,7 +403,7 @@ public static class SoloRules
         var s = Situation(g, catalog, manifest);
         if (Brain(g).RiftTarget(s, highest, random) is not { } id || s.Board.Cog(P, id) is not { } target) return;
         if (s.Board.InPlay(S).OrderByDescending(c => c.Rank).FirstOrDefault() is not { } anchor) return;
-        var moved = MoveTo(g, target.PieceId, target.At, SoloGeometry.PushToward(s.Board, target, anchor.At, anchor.Radius, 2 * SoloGeometry.Inch));
+        var moved = MoveTo(g, target.PieceId, target.At, SoloGeometry.StraightToward(s.Board, target, anchor.At, anchor.Radius, 2 * SoloGeometry.Inch));
         OnlineRules.Log(g, S, now, "soloRift", Cog(id), Cog(anchor.CogId), Inches(moved));
     }
 

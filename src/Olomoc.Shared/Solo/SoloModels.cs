@@ -29,6 +29,8 @@ public sealed class SoloGame
     public SoloTurn? Turn { get; set; }
     /// <summary>Abilities used once per phase: "{phase}:{cog}#{index}", for the cycle.</summary>
     public List<string> Used { get; set; } = new();
+    /// <summary>Generic abilities used per phase and cog, for their limits (<see cref="SoloLimits"/>): "{phase}:{cog}:{ability}", for the cycle.</summary>
+    public Dictionary<string, int> Generic { get; set; } = new();
     /// <summary>« Surveillance » played: the cycle whose planning puts the lowest rank activation on the right.</summary>
     public int? SurveillanceCycle { get; set; }
     /// <summary>Mécanismes already looked at (a Faille quantique drawn is applied once).</summary>

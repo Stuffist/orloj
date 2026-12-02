@@ -222,14 +222,18 @@ public class SoloTests
         // A tank (obstructing) between them, off their way? The sight blocked: no charge.
         var tank = Manifest.Value.Terrain.First(t => t.Type == "cuve");
         g.Table!.Pieces.Add(new TablePiece { Id = g.Table.NextId++, Kind = PieceKind.Terrain, Ref = tank.Id, X = 100 + 15 + 1.5 * Inch, Y = 200 });
-        Assert.Equal(SoloActionKind.Advance, Next(g, d, SoloRules.Hunter).Kind);
+        Assert.NotEqual(SoloActionKind.Charge, Next(g, d, SoloRules.Hunter).Kind);
     }
 
     // ---- The System's turn ----
 
+    // The System's card on the first slot, against a card of the player's of another rank (no tie), revealed.
     private static void RevealWith(OnlineGame g, AppData d, string systemCard)
     {
-        Ok(Send(g, new(OnlineCommandType.SetPlanning, Decks: [.. PlanningRules.Hand(g, 0).Take(5)]), d));
+        var mine = PlanningRules.Hand(g, 0).Take(5).ToList();
+        var other = mine.FindIndex(c => PlanningRules.Rank(g, 0, c) != PlanningRules.Rank(g, 1, systemCard));
+        (mine[0], mine[other]) = (mine[other], mine[0]);
+        Ok(Send(g, new(OnlineCommandType.SetPlanning, Decks: [.. mine]), d));
         var row = g.Planning!.Slots[1];
         var at = row.IndexOf(systemCard);
         (row[0], row[at]) = (row[at], row[0]);
@@ -341,6 +345,82 @@ public class SoloTests
         Assert.True(SoloGeometry.InQuarter(s.Board, end, me.Radius) || end.Y - 40 >= SoloGeometry.Advance - 1);
     }
 
+    // A piece of terrain of the manifest put with its centre at (x, y) mm.
+    private static void Terrain(OnlineGame g, string id, double x, double y) =>
+        g.Table!.Pieces.Add(new TablePiece { Id = g.Table.NextId++, Kind = PieceKind.Terrain, Ref = id, X = x, Y = y });
+
+    [Fact]
+    public async Task Advance_GoesRoundACrate_ToEndAsCloseAsItCan()
+    {
+        var (d, g) = await Solo();
+        // A crate right in front of the Hunter, its target far behind: going straight, it barely moves.
+        Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
+        Terrain(g, "caisse-1", 100, 200);
+        var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
+        var (me, aim) = (s.Board.Cog(1, SoloRules.Hunter)!, s.Board.Cog(0, "1R01")!);
+        var end = SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, SoloGeometry.Advance, false)!.Value;
+
+        var before = Point.Distance(me.At, aim.At);
+        Assert.True(before - Point.Distance(end, aim.At) > 40);                     // round the crate, well closer
+        Assert.True(Math.Abs(end.Y - 200) > me.Radius);                              // off the straight line
+        Assert.True(Point.Distance(me.At, end) <= SoloGeometry.Advance + SoloGeometry.Slack);
+        Assert.All(s.Board.Terrain, t => Assert.True(SoloGeometry.SegmentPolygon(end, end, t.Outline) >= me.Radius - SoloGeometry.Slack));
+        // No straight move, whatever its direction, ends closer.
+        for (var angle = 0; angle < 360; angle += 5)
+        {
+            var dir = new Point(1, 0).Rotate(angle);
+            foreach (var p in SoloGeometry.Along(s.Board, me.At, me.Radius, me.PieceId, dir, SoloGeometry.Advance))
+                Assert.True(Point.Distance(p, aim.At) >= Point.Distance(end, aim.At) - 1);
+        }
+    }
+
+    [Fact]
+    public async Task Charge_GoesRoundTerrainThatDoesNotBlockTheSight()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 150, 200));
+        Terrain(g, "caisse-1", 100, 200);
+        var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
+        var (me, target) = (s.Board.Cog(1, SoloRules.Hunter)!, s.Board.Cog(0, "1R01")!);
+        Assert.True(SoloGeometry.InSight(s.Board, me, target));
+        // Straight on, the crate is in the way: no straight advance ends engaged.
+        Assert.DoesNotContain(SoloGeometry.Line(s.Board, me.At, me.Radius, me.PieceId, target.At, SoloGeometry.Advance, target.Radius),
+            p => Point.Distance(p, target.At) - me.Radius - target.Radius <= SoloGeometry.ThreatZone);
+        var end = SoloGeometry.ChargeEnd(s.Board, me, target, false)!.Value;
+        Assert.True(Point.Distance(end, target.At) - me.Radius - target.Radius <= SoloGeometry.ThreatZone + SoloGeometry.Slack);
+        Assert.True(Math.Abs(end.Y - 200) > me.Radius);                              // round the crate
+    }
+
+    [Fact]
+    public async Task PutridInfluence_PushesAtMostAnInch_AsCloseAsItCan()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Vermin, 100, 100), (0, "1R01", 100 + 30 + 3 * Inch, 100));
+        var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
+        var (vermin, pushed) = (s.Board.Cog(1, SoloRules.Vermin)!, s.Board.Cog(0, "1R01")!);
+        var end = SoloGeometry.PushToward(s.Board, pushed, vermin.At, vermin.Radius, SoloGeometry.Push)!.Value;
+        Assert.Equal(Point.Distance(pushed.At, vermin.At) - Inch, Point.Distance(end, vermin.At), 0);
+    }
+
+    [Fact]
+    public async Task Reach_IsQuickEnoughForTheBrowser()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
+        Terrain(g, "caisse-1", 100, 200);
+        IReadOnlyList<Reached> Measure()
+        {
+            var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
+            return SoloGeometry.Reach(s.Board, s.Board.Cog(1, SoloRules.Hunter)!, SoloGeometry.Advance);
+        }
+        for (var k = 0; k < 10; k++) Measure();
+        // Each time on a new board (nothing kept): about 5 ms in Release here, the browser interprets it
+        // (some tens of ms); a generous bound against a slip.
+        var watch = global::System.Diagnostics.Stopwatch.StartNew();
+        for (var k = 0; k < 10; k++) Assert.NotEmpty(Measure());
+        Assert.True(watch.Elapsed.TotalMilliseconds / 10 < 100, $"{watch.Elapsed.TotalMilliseconds / 10:F1} ms");
+    }
+
     // ---- Victory ----
 
     [Fact]
@@ -385,5 +465,98 @@ public class SoloTests
         var anomaly = g.Table!.Pieces.Single(p => p.Label == "anomaly");
         Assert.Null(SoloRules.DriftAnomaly(g, new Random(1), Now));
         Assert.Equal(4 * Inch, Point.Distance(new(Mid, Mid), new(anomaly.X!.Value, anomaly.Y!.Value)), 0);
+    }
+
+    // ---- Limits of the generic abilities (rulebook p.21) ----
+
+    // The Hunter activated with this many tokens, each attack resolved; a ministry revealed with it on the player's side.
+    private static SoloTurn PlayHunter(OnlineGame g, AppData d, int actions, string? ministry = null)
+    {
+        System(g, SoloRules.Hunter).Actions = actions;
+        RevealWith(g, d, $"act:{SoloRules.Hunter}");
+        if (ministry is not null) g.Planning!.Slots[0][0] = $"min:{ministry}";
+        Assert.Null(SoloRules.Play(g, d.Catalog, Manifest.Value, new Random(1), Now));
+        var turn = g.Solo!.Turn!;
+        while (turn is { Done: false, Waiting: true }) Assert.Null(SoloRules.Continue(g, d.Catalog, Manifest.Value, new Random(1), Now));
+        return turn;
+    }
+
+    [Fact]
+    public async Task Limits_TwoAdvancesPerPhase_ThenNoCharge()
+    {
+        var (d, g) = await Solo();
+        // 9″ away: two advances leave it 3″ away, within a charge, but a charge is an advance too.
+        Only(g, (1, SoloRules.Hunter, 50, 200), (0, "1R01", 50 + 30 + 9 * Inch, 200));
+        var turn = PlayHunter(g, d, 4);
+        Assert.Equal(["activation", "advance", "advance", "stop.limits"], turn.Steps.Select(s => s.Key));
+        Assert.Equal(2, System(g, SoloRules.Hunter).Actions);
+    }
+
+    [Fact]
+    public async Task Limits_TwoAttacksPerPhase_ThenNothingMore()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 130, 200));
+        var turn = PlayHunter(g, d, 4);
+        Assert.Equal(["activation", "melee", "melee", "stop.blocked"], turn.Steps.Select(s => s.Key));
+        Assert.Equal(2, System(g, SoloRules.Hunter).Actions);
+    }
+
+    [Fact]
+    public async Task Limits_AChargeCountsAsAnAttack()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 100 + 30 + 2 * Inch, 200));
+        var turn = PlayHunter(g, d, 4);
+        Assert.Equal(["activation", "charge", "melee", "stop.blocked"], turn.Steps.Select(s => s.Key));
+        Assert.Equal(1, System(g, SoloRules.Hunter).Actions);
+    }
+
+    [Fact]
+    public async Task Limits_CouvreFeuAndTrameNoire_ChangeThemUntilTheEndOfTheCycle()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 100 + 30 + 2 * Inch, 200));
+        var turn = PlayHunter(g, d, 4, "trame-noire");
+        Assert.Equal("advance", turn.Steps[1].Key);                  // no charge: an advance into contact
+
+        var (d2, g2) = await Solo();
+        Only(g2, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 130, 200));
+        turn = PlayHunter(g2, d2, 4, "couvre-feu");
+        Assert.Equal(["activation", "melee", "stop.blocked"], turn.Steps.Select(s => s.Key));
+    }
+
+    [Fact]
+    public async Task Execute_RefusesAnActionPastItsLimit()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 130, 200));
+        RevealWith(g, d, $"act:{SoloRules.Hunter}");
+        var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
+        SoloLimits.Count(s, SoloRules.Hunter, GenericAbility.Attack);
+        SoloLimits.Count(s, SoloRules.Hunter, GenericAbility.Attack);
+        Assert.False(SoloLimits.Left(s, SoloRules.Hunter, GenericAbility.Attack));
+        Assert.False(SoloLimits.Left(s, SoloRules.Hunter, GenericAbility.Charge));
+        Assert.True(SoloLimits.Left(s, SoloRules.Hunter, GenericAbility.Advance));
+    }
+
+    // ---- Ties ----
+
+    [Fact]
+    public async Task Tie_TheSystemWaitsForThePriority()
+    {
+        var (d, g) = await Solo();
+        // The Queen (rank 3) against 1R01 (rank 3): a Mécanisme, or passed.
+        var mine = PlanningRules.Hand(g, 0).Take(5).ToList();
+        Ok(Send(g, new(OnlineCommandType.SetPlanning, Decks: [.. mine]), d));
+        var row = g.Planning!.Slots[1];
+        var at = row.IndexOf($"act:{SoloRules.Queen}");
+        (row[0], row[at]) = (row[at], row[0]);
+        Assert.Equal("act:1R01", g.Planning.Slots[0][0]);
+        Ok(Send(g, new(OnlineCommandType.RevealPhase), d));
+
+        Assert.Equal("soloTie", SoloRules.Play(g, d.Catalog, Manifest.Value, new Random(1), Now)!.Key);
+        Ok(Send(g, new(OnlineCommandType.PassMechanism), d));
+        Assert.Null(SoloRules.Play(g, d.Catalog, Manifest.Value, new Random(1), Now));
     }
 }

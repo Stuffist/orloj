@@ -891,7 +891,13 @@ The solo mode of Occicat (« Seul — le Bloc vous attend », November 2026), fr
 (« Jouer en solo », `/online/solo`): a game against the System, **on the device**, without a server
 (offline too). It is an online game (`OnlineGame`, `Solo` set) whose rules run in the browser
 (`SoloChannel`, kept in localStorage under `olomoc.solo`, one at a time), shown with the online
-game's panels (table, Hors Bloc, sides) and the System's panel.
+game's panels (table, Hors Bloc, sides), the System's turn in a frame under the planning (in the Hors
+Bloc panel, detached with it). The System's sheet is kept by the player: in the sides panel, and next
+to the mat (its cogs' HP, action tokens and Darkness clickable, as the player's own). Hors Bloc and the
+sides can be detached into their own windows (`/online/solo/offblock`, `/online/solo/camps`): each window has its
+copy of the game, taken back when another one saves it (the `storage` event). The System's card of the
+phase revealed last is played or passed in its panel, or under its phase in Hors Bloc, between the two
+rows (as a tie's Mécanisme), then « Continuer » / « Arrêter » there while its cog acts.
 
 - **Setup** (`Solo/SoloRules.cs`): the player is P1 (bottom edge), the System P2 with the Queen, the
   Hunter and the Vermin without gifts, one on each numbered point (1: left, 2: top, 3: right, middle
@@ -908,12 +914,21 @@ game's panels (table, Hors Bloc, sides) and the System's panel.
   engaged: melee attack; can charge: charge; otherwise an advance directly toward the highest rank;
   equal ranks: the closest). The app moves its miniatures on the table and pays its action tokens; the
   player resolves each attack (dice, riposte or dodge, sheets: the System's is editable too), then
-  « continuer ».
+  « continuer ». A phase revealed with equal ranks waits for its Mécanisme (drawn or passed in Hors
+  Bloc), the priority of its card saying who plays first.
+- **Limits of the generic abilities** (rulebook p.21, `Solo/SoloLimits.cs`), the same as everyone's:
+  per phase and per cog, 2 advances, 2 attacks, 2 charges, a charge counting as an advance and an
+  attack too; Rest unlimited. Until the end of the cycle: Rendement +1 advance, Couvre-feu −1 attack,
+  Trame noire no charge (the System's cogs are not hostile). Past a limit, the instinct goes on to its
+  next question; an advance that cannot get closer ends the activation (no token spent).
 - **Measures** (`Solo/SoloGeometry.cs`, from the table's positions, bases and terrain outlines):
-  ranges edge to edge; engaged: base contact or within 1″; an advance: the movement template (75.4 mm),
-  straight, neither through terrain (zones excepted) nor through a base, stopping in base contact,
-  turned by steps of 15° when blocked; a charge (2 tokens): an advance ending engaged with a target in
-  sight (three lines, obstructing terrain); Visites: the move ends within one quarter when possible.
+  ranges edge to edge; engaged: base contact or within 1″; an advance: a path of at most the movement
+  template (75.4 mm), neither through terrain (zones excepted) nor through a base, turning round them;
+  « directly toward » (core rules p.13): ending where the distance to the target is the smallest it can
+  be, in base contact if it can (an any-angle search on a 2 mm grid, only when the straight line is
+  blocked; a cog in a dead end, where no move gets it closer, stops); a charge (2 tokens): an advance
+  ending engaged with a target in sight at the start (three lines, obstructing terrain); Influence
+  putride's push the same over 1″; Visites: the move ends within one quarter when possible.
 - **Adjustments applied**: Le choix du roi (Darkness token on the target), Influence putride (pushed
   1″ toward the Vermin), Faille quantique drawn (the System's part: the player's cog placed 2″ toward
   its highest rank cog), Désinformation (the player's unrevealed cards shuffled in place), the

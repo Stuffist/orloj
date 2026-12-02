@@ -34,10 +34,25 @@ public sealed class SoloChannel(IJSRuntime js, CatalogService catalog, TableAsse
         await files.EnsureLoadedAsync();
         try
         {
-            if (await js.InvokeAsync<string?>("localStorage.getItem", StorageKey) is { Length: > 0 } json)
-                Game = JsonSerializer.Deserialize<OnlineGame>(json, TournamentJson.Options) is { Solo: not null } g ? g : null;
+            Game = Read(await js.InvokeAsync<string?>("localStorage.getItem", StorageKey));
+            // Its other windows (Hors Bloc, sides detached): each change saved there is taken here.
+            await js.InvokeAsync<int>("olomoc.onStorage", DotNetObjectReference.Create(this), StorageKey, nameof(OnStoredAsync));
         }
-        catch (Exception e) when (e is JSException or JsonException) { /* storage unavailable or unreadable: no game to resume */ }
+        catch (JSException) { /* storage unavailable: no game to resume */ }
+    }
+
+    private static OnlineGame? Read(string? json)
+    {
+        try { return json is { Length: > 0 } && JsonSerializer.Deserialize<OnlineGame>(json, TournamentJson.Options) is { Solo: not null } g ? g : null; }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>The solo game saved by another window of the site (or given up there): taken back here.</summary>
+    [JSInvokable]
+    public async Task OnStoredAsync(string? json)
+    {
+        Game = Read(json);
+        if (Changed is { } changed) await changed();
     }
 
     /// <summary>A new solo game (the one in progress is replaced); the problems that prevented it.</summary>

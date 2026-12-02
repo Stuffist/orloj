@@ -9,7 +9,9 @@
 
 @* A solo game against the System, on the device (no server): its setup, then the online game's panels
    (table, Hors Bloc, sides) on the local channel, with the System's panel; the System's sheet is
-   tracked by the player too. One solo game at a time, kept in localStorage. *@
+   tracked by the player too, its card played or passed under its phase in Hors Bloc too, its turn in a
+   frame under the planning. Hors Bloc (with the System's turn) and the sides can be detached into their
+   own windows. One solo game at a time, kept in localStorage. *@
 
 @if (!_ready)
 {
@@ -61,10 +63,43 @@ else
     <Problems Items="_problems" />
     <Problems Items="Side.Problems" />
 
-    <SoloPanel View="v" Game="Channel.Game" Changed="() => RefreshAsync()" />
-    <TablePanel View="v" Send="SendAsync" />
-    <OffBlockPanel View="v" Send="SendAsync" />
-    <CampsPanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync" />
+    <TablePanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync" />
+    @if (_offBlockDetached)
+    {
+        <section class="panel tb-detached">
+            <span>@L.Ui("solo.offblock.detached")</span>
+            <button class="btn small" type="button" @onclick="() => _offBlockDetached = false">@L.Ui("online.table.bringBack")</button>
+        </section>
+    }
+    else
+    {
+        <OffBlockPanel View="v" Send="SendAsync">
+            <HeadContent>
+                <button class="btn small" type="button" title="@L.Ui("online.offblock.detach.title")" @onclick="DetachOffBlockAsync">@L.Ui("equipment.detach")</button>
+            </HeadContent>
+            <PhaseContent Context="phase">
+                <SoloPhaseActions Game="Channel.Game" Phase="phase" Reported="Report" />
+            </PhaseContent>
+            <ChildContent>
+                <SoloPanel View="v" Game="Channel.Game" Changed="() => RefreshAsync()" />
+            </ChildContent>
+        </OffBlockPanel>
+    }
+    @if (_campsDetached)
+    {
+        <section class="panel tb-detached">
+            <span>@L.Ui("online.camps.detached")</span>
+            <button class="btn small" type="button" @onclick="() => _campsDetached = false">@L.Ui("online.table.bringBack")</button>
+        </section>
+    }
+    else
+    {
+        <CampsPanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync">
+            <HeadContent>
+                <button class="btn small" type="button" title="@L.Ui("online.camps.detach.title")" @onclick="DetachCampsAsync">@L.Ui("equipment.detach")</button>
+            </HeadContent>
+        </CampsPanel>
+    }
     <GameLog View="v" />
 }
 
@@ -84,6 +119,30 @@ else
         await Channel.EnsureLoadedAsync();
         await RefreshAsync(force: true);
         _ready = true;
+    }
+
+    // Hors Bloc and the sides: in the page, or detached into their own window (another screen), on the
+    // device's game too (each window taken back when another saves it). Blocked by the browser: in the page.
+    private bool _offBlockDetached;
+    private bool _campsDetached;
+
+    private async Task DetachOffBlockAsync()
+    {
+        if (await JS.InvokeAsync<bool>("olomoc.openWindow", "online/solo/offblock?window=true", "olomoc-solo-offblock", 900, 900))
+            _offBlockDetached = true;
+    }
+
+    private async Task DetachCampsAsync()
+    {
+        if (await JS.InvokeAsync<bool>("olomoc.openWindow", "online/solo/camps?window=true", "olomoc-solo-camps", 1000, 900))
+            _campsDetached = true;
+    }
+
+    // The System's card played or passed under its phase (Hors Bloc): what it answered.
+    private async Task Report(IReadOnlyList<Problem>? problems)
+    {
+        _problems = problems;
+        await RefreshAsync();
     }
 
     private async Task<IReadOnlyList<Problem>> StartAsync(SoloOptions options)

@@ -140,13 +140,20 @@ public sealed class InstinctOpponent : ISoloOpponent
             var targets = enemies.Where(e => SoloGeometry.Within(me, e, ability.Range) && (!ability.NeedsDarkness || e.State.Darkness > 0));
             if (Highest(targets, me) is { } target) return new(SoloActionKind.Ability, cogId, target.CogId, ability.Index);
         }
-        if (Highest(enemies.Where(e => SoloGeometry.Engaged(me, e)), me) is { } engaged)
+        // The generic abilities within their limits per phase (SoloLimits): past them, the instinct goes on to the next question.
+        if (SoloLimits.Left(s, cogId, GenericAbility.Attack)
+            && Highest(enemies.Where(e => SoloGeometry.Engaged(me, e)), me) is { } engaged)
             return new(SoloActionKind.Melee, cogId, engaged.CogId);
-        if (state.Actions >= SoloRules.ChargeCost
+        if (state.Actions >= SoloRules.ChargeCost && SoloLimits.Left(s, cogId, GenericAbility.Charge)
             && Highest(enemies.Where(e => SoloGeometry.ChargeEnd(s.Board, me, e, s.Quarter) is not null), me) is { } charged)
             return new(SoloActionKind.Charge, cogId, charged.CogId);
-        if (Highest(enemies, me) is { } aim) return new(SoloActionKind.Advance, cogId, aim.CogId);
-        return SoloAction.Stop(cogId, "noEnemy");
+        if (Highest(enemies, me) is not { } aim) return SoloAction.Stop(cogId, "noEnemy");
+        if (!SoloLimits.Left(s, cogId, GenericAbility.Advance)) return SoloAction.Stop(cogId, "limits");
+        // An advance that cannot get it any closer (in contact already, hemmed in): it does nothing more.
+        var to = SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, SoloGeometry.Advance, s.Quarter);
+        return to is { } end && Point.Distance(end, me.At) >= 1
+            ? new(SoloActionKind.Advance, cogId, aim.CogId)
+            : SoloAction.Stop(cogId, "blocked");
     }
 
     public string? RiftTarget(SoloSituation s, bool highest, Random random)

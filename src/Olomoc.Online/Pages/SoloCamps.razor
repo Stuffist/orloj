@@ -1,0 +1,80 @@
+@page "/online/solo/camps"
+@implements IDisposable
+@inject LocalizationService L
+@inject CatalogService Catalog
+@inject SoloChannel Channel
+@inject MySide Side
+
+@* Both sides of the solo game alone: window detached from the solo page (?window=true, compact header),
+   on another screen; the player's sheet and the System's stay editable there. The game is the device's
+   (localStorage), each window its own copy, taken back when another one saves it. *@
+
+@if (!_ready)
+{
+    <p class="loading">@(L.Loaded ? L.Ui("app.loading") : "…")</p>
+}
+else if (Channel.Game is null || _view is not { } v)
+{
+    <p class="hint">@L.Ui("solo.window.none")</p>
+}
+else
+{
+    <SoloWindowMeta View="v" />
+    <Problems Items="_problems" />
+    <Problems Items="Side.Problems" />
+    <CampsPanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync" />
+}
+
+@code {
+    private bool _ready;
+    private OnlineView? _view;
+    private IReadOnlyList<Problem>? _problems;
+
+    protected override async Task OnInitializedAsync()
+    {
+        L.Changed += OnChanged;
+        Side.Changed += OnChanged;
+        Side.Use(Channel);
+        Channel.Changed += OnSoloChanged;
+        await L.EnsureLoadedAsync();
+        await Catalog.EnsureLoadedAsync();
+        await Channel.EnsureLoadedAsync();
+        await RefreshAsync(force: true);
+        _ready = true;
+    }
+
+    private async Task RefreshAsync(bool force = false)
+    {
+        _view = await Channel.GetViewAsync();
+        if (_view is not null) Side.Apply(_view, force);
+    }
+
+    private async Task SendAsync(OnlineCommand command)
+    {
+        var result = await Channel.SendAsync(command);
+        _problems = result.Problems;
+        await RefreshAsync(force: !result.Ok);
+    }
+
+    private async Task UpdateSystemAsync(GameState state, string? note)
+    {
+        var result = await Channel.UpdateSystemAsync(state, note);
+        _problems = result.Problems;
+        await RefreshAsync();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private Task OnSoloChanged() => InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        L.Changed -= OnChanged;
+        Side.Changed -= OnChanged;
+        Channel.Changed -= OnSoloChanged;
+    }
+}

@@ -1574,7 +1574,8 @@ body {
 }
 
 /* ---- Solo against the System ---- */
-.solo-panel { border-color: var(--rust); }
+/* The System's turn: a frame under the planning, in the Hors Bloc panel */
+.solo-panel { border: 1px solid var(--rust); border-radius: 8px; padding: .8rem 1rem; margin-top: 1rem; }
 .solo-outcome { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .8rem; padding: .6rem .8rem; margin-bottom: .6rem;
     border: 1px solid var(--line); border-radius: 8px; }
 .solo-outcome.won { border-color: var(--ok); background: rgba(63, 166, 106, .1); }

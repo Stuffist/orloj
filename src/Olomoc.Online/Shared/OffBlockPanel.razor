@@ -9,7 +9,9 @@
    makes the next slot of each visible, with the priority from the ranks (« Prio : X », its card outlined
    in gold; equal: two gears turning between the rows, « Mécanisme » or « Passer », then the priority
    of the Artefact card);
-   every phase revealed, « Fin du cycle » in its place.
+   every phase revealed, « Fin du cycle » in its place; under a phase, what the page adds (PhaseContent:
+   solo, the System's card to play or pass); under the planning, what the page adds (ChildContent: solo,
+   the System's turn).
    In the game page, and alone in its detached window. *@
 
 <section class="panel offblock-panel">
@@ -204,6 +206,7 @@
             }
         </div>
     }
+    @ChildContent
 </section>
 
 @code {
@@ -211,6 +214,10 @@
     [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
     /// <summary>More buttons in the header (detach, bring back).</summary>
     [Parameter] public RenderFragment? HeadContent { get; set; }
+    /// <summary>More under a phase revealed, between the two rows (solo: the System's card to play or pass).</summary>
+    [Parameter] public RenderFragment<int>? PhaseContent { get; set; }
+    /// <summary>More under the planning, in the same panel (solo: the System's turn), detached with it.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     // From the initiative to the end of the game, for the players.
     private bool CanAct => View.Me is not null && View.Step is OnlineStep.Initiative or OnlineStep.Agenda or OnlineStep.Cycle;
@@ -324,7 +331,7 @@
         var prio = PrioritySeat(planning, phase) is { } s ? View.Seats[s].Name : "?";
         if (!Tie(planning, phase))
         {
-            <span class="offblock-verdict">@L.Ui("online.offblock.prio", prio)</span>
+            <span class="offblock-verdict">@L.Ui("online.offblock.prio", prio)@PhaseContent?.Invoke(phase)</span>
             return;
         }
         var pending = Pending(planning, phase);
@@ -349,6 +356,7 @@
             {
                 @L.Ui("online.offblock.prio", prio)
             }
+            @PhaseContent?.Invoke(phase)
         </span>
     };
 

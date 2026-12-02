@@ -450,6 +450,8 @@ else
     [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
     /// <summary>More buttons in the header (detach, bring back).</summary>
     [Parameter] public RenderFragment? HeadContent { get; set; }
+    /// <summary>The other side's sheet changed here (solo: the System's, kept by the player); null: not editable.</summary>
+    [Parameter] public Func<GameState, string?, Task>? OtherChanged { get; set; }
 
     private const double Inch = TableManifest.MmPerInch;
     // Numbers of the SVG: invariant (a French browser would write "406,4", refused).
@@ -503,10 +505,23 @@ else
         // No table any more (the game restarted, in a detached window): its svg is gone; the gestures
         // are attached to the next one.
         if (View.Table is null) await DetachAsync();
-        if (_js is not null || View.Table is null || _svg.Context is null) return;
+        // Drawn again in another svg: the gestures follow it.
+        if (_js is not null && _attachedTo != _svg.Id) await DetachAsync();
+        // Once only: a render while attaching would attach twice (a click selecting then deselecting,
+        // a key adding then removing a range).
+        if (_js is not null || _attaching || View.Table is null || _svg.Context is null) return;
         _self ??= DotNetObjectReference.Create(this);
-        _js = await JS.InvokeAsync<string>("olomocTable.attach", _svg, _self, TableManifest.BoardSize, TableRules.Margin);
+        _attaching = true;
+        try
+        {
+            _attachedTo = _svg.Id;
+            _js = await JS.InvokeAsync<string>("olomocTable.attach", _svg, _self, TableManifest.BoardSize, TableRules.Margin);
+        }
+        finally { _attaching = false; }
     }
+
+    private bool _attaching;
+    private string? _attachedTo;
 
     // ---- Sides of the mat ----
 
@@ -518,10 +533,11 @@ else
     // tokens, Darkness, state), its cards below; a click shows its tokens on the mat, or puts one down.
     private RenderFragment Roster(OnlineTable table, int seat) => __builder =>
     {
-        // The player's own cabal: from their side as tracked here (up to date during an upload), editable.
-        var editable = seat == View.Me && View.Step == OnlineStep.Cycle && Side.Session is not null;
+        // The player's own cabal: from their side as tracked here (up to date during an upload), editable;
+        // the other one too in a solo game (the System's sheet, kept by the player: OtherChanged).
+        var editable = View.Step == OnlineStep.Cycle && SessionOf(seat) is not null && (seat == View.Me || OtherChanged is not null);
                 <ul class="tb-roster">
-                    @foreach (var cog in ((seat == View.Me ? Side.Session?.State.Cogs : null) ?? View.Seats[seat].State?.Cogs ?? []).OrderByDescending(c => c.Rank))
+                    @foreach (var cog in (SessionOf(seat)?.State.Cogs ?? View.Seats[seat].State?.Cogs ?? []).OrderByDescending(c => c.Rank))
                     {
                         var (side, cogId) = (seat, cog.CogId);
                         var tokens = Tokens(table, seat, cog.CogId);
@@ -555,8 +571,8 @@ else
                             }
                             <div class="tb-cog-stats">
                                 @* Life line: its HP (standard, reinforced, tainted) as pips, the marked ones crossed. On the
-                                   player's own cabal, a pip marks or unmarks that HP (damage by hand), a token sets the
-                                   action tokens or the Darkness, as on the sheet. *@
+                                   player's own cabal (and the System's, solo), a pip marks or unmarks that HP (damage by
+                                   hand), a token sets the action tokens or the Darkness, as on the sheet. *@
                                 <span class="life-line tb-life" title="@L.Ui("online.table.hp") : @cog.Remaining / @cog.LifeLine.Count">
                                     @for (var i = 0; i < cog.LifeLine.Count; i++)
                                     {
@@ -565,7 +581,7 @@ else
                                         @if (editable)
                                         {
                                             <button class="@pip" type="button" title="@L.Ui($"hp.{point}") · @L.Ui("play.hp.toggle")" aria-pressed="@cog.IsChecked(i)"
-                                                    @onclick="() => TogglePointAsync(cogId, index)"></button>
+                                                    @onclick="() => TogglePointAsync(side, cogId, index)"></button>
                                         }
                                         else
                                         {
@@ -573,8 +589,8 @@ else
                                         }
                                     }
                                 </span>
-                                @Tokens(editable, "action", cog.Actions, GameSession.ActionsPerCycle, L.Ui("play.actions"), n => SetCounterAsync(cogId, Counter.Actions, n))
-                                @Tokens(editable, "darkness", cog.Darkness, GameSession.MaxDarkness, L.Ui("play.darkness"), n => SetCounterAsync(cogId, Counter.Darkness, n))
+                                @Tokens(editable, "action", cog.Actions, GameSession.ActionsPerCycle, L.Ui("play.actions"), n => SetCounterAsync(side, cogId, Counter.Actions, n))
+                                @Tokens(editable, "darkness", cog.Darkness, GameSession.MaxDarkness, L.Ui("play.darkness"), n => SetCounterAsync(side, cogId, Counter.Darkness, n))
                             </div>
                             <div class="tb-cog-badges">
                                 @foreach (var (key, css) in States(cog, placed))
@@ -601,26 +617,52 @@ else
     };
 
 
-    // ---- The player's cogs, changed from their card next to the mat (as on the sheet) ----
+    // ---- The player's cogs, changed from their card next to the mat (as on the sheet); in a solo game,
+    //      the System's too (OtherChanged) ----
 
     private enum Counter { Actions, Darkness }
 
     private void OnSideChanged() => InvokeAsync(StateHasChanged);
 
-    private int SlotOf(string cogId) => Side.Session?.State.Cogs.FindIndex(c => c.CogId == cogId) ?? -1;
+    // The other side's sheet as changed here (solo), taken again from the view when it changed elsewhere.
+    private GameSession? _other;
+    private int _otherRevision = -1;
+
+    private GameSession? SessionOf(int seat)
+    {
+        if (seat == View.Me) return Side.Session;
+        if (OtherChanged is null || View.Seats[seat].State is not { } state) return null;
+        if (_other is null || _otherRevision != View.Seats[seat].StateRevision)
+        {
+            _other = new GameSession(GameSession.FromJson(GameSession.ToJson(state))!);
+            _otherRevision = View.Seats[seat].StateRevision;
+        }
+        return _other;
+    }
+
+    // A change of a side's sheet through a session method, then sent (the player's: MySide; the System's: OtherChanged).
+    private Task ChangeAsync(int seat, Action<GameSession> change)
+    {
+        if (seat == View.Me) return Side.ChangeAsync(change);
+        if (SessionOf(seat) is not { } other || OtherChanged is null) return Task.CompletedTask;
+        change(other);
+        return OtherChanged(other.State, null);
+    }
+
+    private int SlotOf(int seat, string cogId) => SessionOf(seat)?.State.Cogs.FindIndex(c => c.CogId == cogId) ?? -1;
 
     // An HP marked or unmarked by hand (Darkness for a tainted one, out of action, hunt: the session's rules).
-    private Task TogglePointAsync(string cogId, int index) =>
-        SlotOf(cogId) is var slot and >= 0 ? Side.ChangeAsync(s => s.TogglePoint(slot, index)) : Task.CompletedTask;
+    private Task TogglePointAsync(int seat, string cogId, int index) =>
+        SlotOf(seat, cogId) is var slot and >= 0 ? ChangeAsync(seat, s => s.TogglePoint(slot, index)) : Task.CompletedTask;
 
     // A click on the n-th token: n tokens; on the last one lit: one fewer.
-    private Task SetCounterAsync(string cogId, Counter counter, int n)
+    private Task SetCounterAsync(int seat, string cogId, Counter counter, int n)
     {
-        if (SlotOf(cogId) is not (var slot and >= 0) || Side.Session is not { } session) return Task.CompletedTask;
+        if (SlotOf(seat, cogId) is not (var slot and >= 0) || SessionOf(seat) is not { } session) return Task.CompletedTask;
         var cog = session.State.Cogs[slot];
         var current = counter == Counter.Actions ? cog.Actions : cog.Darkness;
         var delta = (n == current ? n - 1 : n) - current;
-        return delta == 0 ? Task.CompletedTask : Side.ChangeAsync(s =>
+        return delta == 0 ? Task.CompletedTask : ChangeAsync(seat, s =>
         {
             if (counter == Counter.Actions) s.AdjustActions(slot, delta);
             else s.AdjustDarkness(slot, delta);

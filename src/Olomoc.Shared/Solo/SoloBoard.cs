@@ -29,6 +29,9 @@ public sealed record BoardCog(int PieceId, int Seat, string CogId, int Rank, Poi
     public bool OutOfAction => State.OutOfAction;
 }
 
+/// <summary>A position a base can reach, and the length of its path there (mm).</summary>
+public readonly record struct Reached(Point At, double Travelled);
+
 /// <summary>A base in the way of movement (a cog, a hostile): its piece, centre and radius.</summary>
 public sealed record BoardBase(int PieceId, Point At, double Radius);
 
@@ -48,6 +51,9 @@ public sealed class SoloBoard
 
     /// <summary>Markers that are hostile cogs (allies of the System, bases in the way).</summary>
     public static readonly IReadOnlyList<string> HostileMarkers = ["rogue", "parasite", "gargoyle"];
+
+    /// <summary>The positions a base can reach (<see cref="SoloGeometry.Reach"/>), by piece and length: measured once per board.</summary>
+    internal Dictionary<(int PieceId, double Max), IReadOnlyList<Reached>> Reachable { get; } = new();
 
     public BoardCog? Cog(int seat, string cogId) => Cogs.FirstOrDefault(c => c.Seat == seat && c.CogId == cogId);
 

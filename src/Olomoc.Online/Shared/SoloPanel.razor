@@ -1,7 +1,8 @@
 @* The System of a solo game: the outcome once decided; its card of the phase revealed last (who is
    active first, from the ranks), « Jouer » (its brain decides, the moves are made on the table) and the
    steps it took, waiting for the player to resolve each attack (dice, sheets); the player's cogs out of
-   action, to credit (X + W victory points); the Anomaly's drift; the solo adjustments to keep in mind. *@
+   action, to credit (X + W victory points); the Anomaly's drift; the solo adjustments to keep in mind.
+   A frame under the planning, in the Hors Bloc panel (detached with it). *@
 @using Olomoc.Solo
 @inject LocalizationService L
 @inject CatalogService Catalog
@@ -14,7 +15,7 @@
     var phase = SoloRules.Unplayed(g);
     var turn = solo.Turn;
 }
-<section class="panel solo-panel">
+<section class="solo-panel">
     <div class="online-camps-head">
         <h2>@L.Ui("solo.panel.title")</h2>
         <span class="hint">@L.Ui($"solo.hostility.{solo.Hostility}") · @L.Ui("solo.hostility.rogues", (int)solo.Hostility)</span>
@@ -106,6 +107,7 @@
         <ul>
             <li>@L.Ui("solo.reminders.victory", SoloRules.VictoryMargin)</li>
             <li>@L.Ui("solo.reminders.points")</li>
+            <li>@L.Ui("solo.reminders.limits")</li>
             <li>@L.Ui("solo.reminders.reactions")</li>
             <li>@L.Ui("solo.reminders.hostile")</li>
             <li>@L.Ui("solo.reminders.alliance")</li>
@@ -150,8 +152,12 @@
     {
         var ranks = View.Planning?.Ranks;
         var (mine, system) = (ranks?.ElementAtOrDefault(0)?.ElementAtOrDefault(phase) ?? 0, ranks?.ElementAtOrDefault(1)?.ElementAtOrDefault(phase) ?? 0);
-        if (mine == system) return L.Ui("online.offblock.tie");
-        return L.Ui("online.offblock.active", View.Seats[mine > system ? 0 : 1].Name);
+        if (mine != system) return L.Ui("online.offblock.active", View.Seats[mine > system ? 0 : 1].Name);
+        // A tie: the Mécanisme (drawn or passed in Hors Bloc), then the priority of its Artefact card.
+        if (View.Planning?.Priorities.ElementAtOrDefault(phase) is not { } card) return L.Ui("solo.turn.tie");
+        return CardDecks.Artifact(card)?.Priority is { } player && View.SeatOfPlayer(player) is { } seat
+            ? L.Ui("online.offblock.priority", View.Seats[seat].Name)
+            : L.Ui("online.offblock.priority.unknown");
     }
 
     private string CogName(string id) => Catalog.CogById(id) is { } c ? L.CogName(c).Text : id;
