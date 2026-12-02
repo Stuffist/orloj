@@ -447,7 +447,8 @@ current catalog is set aside and reported under the recorded name.
 From the builder, "Start a game" opens `/play` with the current cabal (three cogs required; an
 illegal cabal is accepted, with a warning). Designed for a phone or a tablet, usable on
 desktop. A single game per device, saved in `localStorage` (`olomoc.game` key) after each
-change; "Undo" goes back through the session's history (100 steps, not saved).
+change; "Undo" (or Ctrl+Z / ⌘Z outside the text fields) goes back through the session's history
+(100 steps, not saved).
 
 Rules applied (`Services/GameSession.cs`):
 
@@ -685,8 +686,18 @@ connection.
 - **Tracking a side**: as on a real table, the player has control over their sheet. They send
   the state of their side with the revision it starts from (`UpdateState`): the server refuses
   an outdated state (the client reloads), or an inconsistent one (other cards, a life line that
-  does not follow from the cards, counters out of bounds). It enforces the shared cycle. Undo:
-  the last 30 states of one's side, until the end of the cycle.
+  does not follow from the cards, counters out of bounds). It enforces the shared cycle.
+- **Undo** (`OnlineRules.Undo`, `Seat.History`): one history per player, their side and the table
+  mixed in order, the latest undone first (60 steps, emptied at each end of cycle). A side step puts
+  back the state before (during a cycle); a table step puts back the mat and the pieces the action
+  touched as they were (an added piece removed, a removed one back in its place), even if the
+  other player moved them since. Undone on the table: put down, moved or turned, removed, the mat,
+  the padlock and the objectives' colors; not the ranges nor the magnet (settings). P1 also undoes
+  « Placer + distribuer » (a wrong deck, variant or deployment): the agenda's elements off the mat,
+  the decks as before the deal (to choose again), Robert Kadlec out of their cabal; refused once a
+  card was played since (planning, Mécanisme, Indra: the decks changed). Each player undoes only their own actions. "↶ Annuler" in the Cabales panel and
+  in the Table's header (`Shared/UndoButton.razor`), and Ctrl+Z (⌘Z) outside the text fields in
+  the game page and each detached window (`Shared/UndoShortcut.razor`, `olomoc.onUndoKey`).
 - **Table** (`Shared/TablePanel.razor`, `Online/TableRules.cs`), from the initiative on, played
   freely as on Vassal: the server keeps and relays the positions, it does not check the movements.
   - Created when both players are ready, empty: every cog is off the Block. Mat chosen among those of

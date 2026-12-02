@@ -19,11 +19,10 @@
         @HeadContent
     </div>
 
-    @if (View.Mine is { } mine && View.Step == OnlineStep.Cycle)
+    @if (View.Mine is not null && View.Step == OnlineStep.Cycle)
     {
         <div class="online-commands">
-            <button class="btn" type="button" disabled="@(!mine.CanUndo)" title="@L.Ui("play.undo.title")"
-                    @onclick="() => Send(new(OnlineCommandType.Undo))">↶ @L.Ui("play.undo")</button>
+            <UndoButton View="View" Send="Send" />
             <EndCycleButton View="View" Send="Send" />
         </div>
     }

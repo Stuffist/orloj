@@ -1,0 +1,17 @@
+@inject LocalizationService L
+
+@* The player's undo (OnlineRules.Undo): their latest change, whichever it was, of their side (a cog's
+   wounds, tokens…) or on the table (a piece moved, put down, removed, the mat). The same history
+   behind every button and Ctrl+Z (UndoShortcut). *@
+
+@if (View.Me is not null && View.Step is not (OnlineStep.Lobby or OnlineStep.Finished))
+{
+    <button class="btn @Class" type="button" disabled="@(View.Mine?.CanUndo != true)" title="@L.Ui("online.undo.title")"
+            @onclick="() => Send(new(OnlineCommandType.Undo))">↶ @L.Ui("play.undo")</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public OnlineView View { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
+    [Parameter] public string? Class { get; set; }
+}

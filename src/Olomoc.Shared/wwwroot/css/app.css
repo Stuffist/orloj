@@ -1062,6 +1062,7 @@ body {
 /* Table of an online game (TablePanel): SVG in mm, tray on the side (below on narrow screens) */
 .tb-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .6rem; }
 .tb-head h2 { margin: 0; }
+.tb-head h2 + .btn { margin-right: auto; margin-left: -.5rem; }       /* undo: next to the title, the tools on the right */
 .tb-tools { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 .tb-tools select {
     background: var(--panel-2); color: var(--ink); border: 1px solid var(--line);

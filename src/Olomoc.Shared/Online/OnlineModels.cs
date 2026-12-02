@@ -65,9 +65,53 @@ public sealed class Seat
     public GameState? State { get; set; }
     /// <summary>Increases with each change of <see cref="State"/>: an update must start from the latest.</summary>
     public int StateRevision { get; set; }
-    /// <summary>Previous states (JSON), to undo; emptied at each end of cycle.</summary>
-    public List<string> Undo { get; set; } = new();
+    /// <summary>
+    /// What the player can undo, the latest last: their side before a change, or the table before one
+    /// of their actions on it; emptied at each end of cycle. (Replaces "Undo", the side's states only:
+    /// ignored in a game stored before.)
+    /// </summary>
+    public List<UndoStep> History { get; set; } = new();
     public bool EndCycleReady { get; set; }
+}
+
+/// <summary>
+/// A step of a player's undo history: their side (State), the table (Table), or the whole setup
+/// (SetUp, with the agenda's elements in Table) as it was before.
+/// </summary>
+public sealed class UndoStep
+{
+    /// <summary>The side before a change (JSON of the GameState).</summary>
+    public string? State { get; set; }
+    public TableUndo? Table { get; set; }
+    public SetUpUndo? SetUp { get; set; }
+}
+
+/// <summary>
+/// The game before « Placer + distribuer » (P1): the decks (JSON; null: none), and as they were just
+/// after (to know that no card was played since), the escort and P1's side before Robert Kadlec joined.
+/// </summary>
+public sealed class SetUpUndo
+{
+    public string? Decks { get; set; }
+    public string? DecksAfter { get; set; }
+    public int? Escort { get; set; }
+    /// <summary>P1's side before Robert Kadlec joined it (« Le Cartographe »); null: unchanged.</summary>
+    public string? FirstState { get; set; }
+}
+
+/// <summary>The table before one of a player's actions: the mat (if it changed), the pieces it touched.</summary>
+public sealed class TableUndo
+{
+    public string? Board { get; set; }
+    public List<PieceBefore> Pieces { get; set; } = new();
+}
+
+/// <summary>A piece before an action: as it was and where in the list (drawing order); Piece null: it did not exist (added).</summary>
+public sealed class PieceBefore
+{
+    public int Id { get; set; }
+    public int Index { get; set; }
+    public TablePiece? Piece { get; set; }
 }
 
 /// <summary>Kind of a piece of the table: a cog, an equipment/boon token, terrain, a marker, a movement template.</summary>
@@ -104,6 +148,15 @@ public sealed class TablePiece
     public List<int> Claims { get; set; } = new();
 
     public bool OnBoard => X is not null && Y is not null;
+
+    /// <summary>A copy (its lists too): kept as it was, to undo.</summary>
+    public TablePiece Copy()
+    {
+        var copy = (TablePiece)MemberwiseClone();
+        copy.Auras = [.. Auras];
+        copy.Claims = [.. Claims];
+        return copy;
+    }
 }
 
 /// <summary>The table: board (game mat), pieces. Created when both players are ready (cabals known).</summary>

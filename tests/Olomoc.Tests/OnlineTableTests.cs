@@ -80,6 +80,62 @@ public class OnlineTableTests
     }
 
     [Fact]
+    public async Task Undo_takes_back_the_players_own_latest_action_on_the_table_or_their_side()
+    {
+        var (d, g) = await InCycle();
+        var piece = Cog(g, d, 0, "2R08", x: 50, y: 50);
+        Ok(Do(g, 0, new(OnlineCommandType.MovePiece, PieceId: piece.Id, X: 100, Y: 100, Rotation: 90), d));
+        Ok(Do(g, 1, new(OnlineCommandType.AddPiece, "objective", Piece: PieceKind.Marker, X: 200, Y: 200), d));
+        Ok(Do(g, 0, new(OnlineCommandType.SetBoard, "karst"), d));
+        Assert.True(OnlineRules.View(g, 0, new HashSet<int>()).Mine!.CanUndo);
+
+        // The latest first: the mat, then the move (place and rotation), then the cog put down.
+        Ok(Do(g, 0, new(OnlineCommandType.Undo), d));
+        Assert.Equal(TableRules.DefaultBoard, g.Table!.Board);
+        Assert.Equal("undoTable", g.Log[^1].Key);
+        Ok(Do(g, 0, new(OnlineCommandType.Undo), d));
+        var back = g.Table.Pieces.Single(p => p.Id == piece.Id);
+        Assert.Equal((50.0, 50.0, 0), (back.X, back.Y, back.Rotation));
+        // The other player's objective stays: each one undoes their own actions.
+        Ok(Do(g, 0, new(OnlineCommandType.Undo), d));
+        Assert.Equal(["objective"], g.Table.Pieces.Select(p => p.Ref));
+        Assert.Equal("onlineNothingToUndo", Key(Do(g, 0, new(OnlineCommandType.Undo), d)));
+
+        // A piece removed comes back in its place (drawing order), as it was; then its claim is undone.
+        var objective = g.Table.Pieces.Single();
+        Ok(Do(g, 1, new(OnlineCommandType.SetClaim, PieceId: objective.Id, Side: 1, Flag: true), d));
+        Ok(Do(g, 1, new(OnlineCommandType.RemovePiece, PieceId: objective.Id), d));
+        Assert.Empty(g.Table.Pieces);
+        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
+        Assert.Equal(objective.Id, g.Table.Pieces.Single().Id);
+        Assert.Equal([1], g.Table.Pieces.Single().Claims);
+        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
+        Assert.Empty(g.Table.Pieces.Single().Claims);
+
+        // The ranges and the magnet are settings, not undone; the side and the table in one history.
+        Ok(Do(g, 1, new(OnlineCommandType.SetAuras, PieceId: objective.Id, Auras: [3]), d));
+        var revision = g.Seats[1].StateRevision;
+        var session = new GameSession(GameSession.FromJson(GameSession.ToJson(g.Seats[1].State!))!);
+        session.AdjustVictoryPoints(2);
+        Ok(Do(g, 1, new(OnlineCommandType.MovePiece, PieceId: objective.Id, X: 10, Y: 10), d));
+        Ok(Do(g, 1, new(OnlineCommandType.UpdateState, State: session.State, BasedOn: revision), d));
+        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
+        Assert.Equal((0, 10.0), (g.Seats[1].State!.VictoryPoints, g.Table.Pieces.Single().X!.Value));
+        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
+        Assert.Equal(200.0, g.Table.Pieces.Single().X!.Value);
+        Assert.Equal([3], g.Table.Pieces.Single().Auras);
+        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));                     // the objective they put down at first
+        Assert.Empty(g.Table.Pieces);
+        Assert.Equal("onlineNothingToUndo", Key(Do(g, 1, new(OnlineCommandType.Undo), d)));
+
+        // Emptied at the end of the cycle.
+        Ok(Do(g, 0, new(OnlineCommandType.SetBoard, "karst"), d));
+        Ok(Do(g, 0, new(OnlineCommandType.SetEndCycle, Flag: true), d));
+        Ok(Do(g, 1, new(OnlineCommandType.SetEndCycle, Flag: true), d));
+        Assert.Empty(g.Seats[0].History);
+    }
+
+    [Fact]
     public async Task Terrain_markers_and_equipment_tokens_by_either_player()
     {
         var (d, g) = await InCycle();

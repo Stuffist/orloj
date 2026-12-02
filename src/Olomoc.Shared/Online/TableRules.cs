@@ -27,7 +27,14 @@ public static class TableRules
     {
         if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
         var table = g.Table ??= Create(g);
-        return c.Type switch
+        // What the action may change, as it was: the player can undo it (not the ranges nor the magnet,
+        // settings of a piece rather than actions on the Block).
+        var undoable = c.Type is OnlineCommandType.SetBoard or OnlineCommandType.AddPiece or OnlineCommandType.MovePiece
+            or OnlineCommandType.RemovePiece or OnlineCommandType.SetLock or OnlineCommandType.SetClaim;
+        var (board, nextId) = (table.Board, table.NextId);
+        var index = table.Pieces.FindIndex(p => p.Id == c.PieceId);
+        var before = index >= 0 ? table.Pieces[index].Copy() : null;
+        var problem = c.Type switch
         {
             OnlineCommandType.SetBoard => SetBoard(g, table, seat, c.Text, manifest, now),
             OnlineCommandType.AddPiece => Add(g, table, seat, c, manifest, now),
@@ -39,6 +46,36 @@ public static class TableRules
             OnlineCommandType.SetClaim => SetClaim(g, table, c.PieceId, c.Side, c.Flag == true),
             _ => Problem.Of("onlineCommand"),
         };
+        if (problem is null && undoable)
+        {
+            var step = new TableUndo { Board = table.Board != board ? board : null };
+            if (before is not null) step.Pieces.Add(new PieceBefore { Id = before.Id, Index = index, Piece = before });
+            step.Pieces.AddRange(table.Pieces.Where(p => p.Id >= nextId).Select(p => new PieceBefore { Id = p.Id }));
+            if (step.Board is not null || step.Pieces.Count > 0) OnlineRules.Remember(g.Seats[seat], new UndoStep { Table = step });
+        }
+        return problem;
+    }
+
+    /// <summary>
+    /// A table action undone: the mat and the pieces it touched put back as they were (an added piece
+    /// removed, a removed one put back in its place), even if the other player moved them since.
+    /// </summary>
+    public static Problem? Undo(OnlineGame g, TableUndo step)
+    {
+        if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
+        var table = g.Table ??= Create(g);
+        if (step.Board is { } board) table.Board = board;
+        foreach (var before in Enumerable.Reverse(step.Pieces))
+        {
+            var at = table.Pieces.FindIndex(p => p.Id == before.Id);
+            if (before.Piece is null)
+            {
+                if (at >= 0) table.Pieces.RemoveAt(at);
+            }
+            else if (at >= 0) table.Pieces[at] = before.Piece.Copy();
+            else table.Pieces.Insert(Math.Clamp(before.Index, 0, table.Pieces.Count), before.Piece.Copy());
+        }
+        return null;
     }
 
     private static Problem? SetBoard(OnlineGame g, OnlineTable table, int seat, string? id, TableManifest? manifest, DateTimeOffset now)

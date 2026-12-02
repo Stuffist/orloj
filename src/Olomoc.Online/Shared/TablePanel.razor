@@ -20,6 +20,7 @@ else
     <section class="panel tb-panel" @ref="_panel">
         <div class="tb-head">
             <h2>@L.Ui("online.table.title")</h2>
+            <UndoButton View="View" Send="Send" Class="small" />
             <div class="tb-tools">
                 @if (Playing && View.Me is not null)
                 {

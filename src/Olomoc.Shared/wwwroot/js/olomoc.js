@@ -75,6 +75,25 @@ window.olomoc = {
         if (handler) window.removeEventListener("storage", handler);
         window.olomoc._handlers[id] = null;
     },
+    // Ctrl+Z (⌘Z on a Mac), without Shift nor Alt, outside the text fields (their own undo kept): calls
+    // the given .NET method instead of the browser's. Returns an identifier for offUndoKey.
+    onUndoKey(dotnetRef, method) {
+        const handler = e => {
+            if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+            const el = document.activeElement;
+            if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+            e.preventDefault();
+            dotnetRef.invokeMethodAsync(method);
+        };
+        document.addEventListener("keydown", handler);
+        window.olomoc._handlers.push(handler);
+        return window.olomoc._handlers.length - 1;
+    },
+    offUndoKey(id) {
+        const handler = window.olomoc._handlers[id];
+        if (handler) document.removeEventListener("keydown", handler);
+        window.olomoc._handlers[id] = null;
+    },
     _handlers: [],
 };
 
