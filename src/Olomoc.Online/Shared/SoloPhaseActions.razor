@@ -1,0 +1,40 @@
+@* Under a phase of the planning (Hors Bloc), between the two rows, in a solo game: the System's card of
+   the phase revealed last to play or pass (once its tie, if any, is resolved), then while its cog acts,
+   « Continuer » once the attack is resolved and « Arrêter ». The steps stay in the System's panel. *@
+@using Olomoc.Solo
+@inject LocalizationService L
+@inject SoloChannel Solo
+
+@if (Game is { Solo: { } solo } g && SoloRules.Outcome(g).Outcome == SoloOutcome.Playing)
+{
+    if (solo.Turn is { Done: false } turn && turn.Phase == Phase)
+    {
+        <span class="offblock-tie-actions">
+            @if (turn.Waiting)
+            {
+                <button class="btn small primary" type="button" title="@L.Ui("solo.turn.resolve")" @onclick="() => DoAsync(Solo.ContinueAsync)">@L.Ui("solo.phase.continue")</button>
+            }
+            <button class="btn small" type="button" title="@L.Ui("solo.turn.stop.title")" @onclick="() => DoAsync(Solo.PassAsync)">@L.Ui("solo.phase.stop")</button>
+        </span>
+    }
+    else if (SoloRules.Unplayed(g) == Phase && PlanningRules.PendingTie(g) != Phase)
+    {
+        <span class="offblock-tie-actions">
+            <button class="btn small primary" type="button" title="@L.Ui("solo.turn.play")" @onclick="() => DoAsync(Solo.PlayAsync)">▶ @L.Ui("solo.phase.play")</button>
+            <button class="btn small" type="button" title="@L.Ui("solo.turn.pass.title")" @onclick="() => DoAsync(Solo.PassAsync)">@L.Ui("solo.turn.pass")</button>
+        </span>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public OnlineGame? Game { get; set; }
+    [Parameter, EditorRequired] public int Phase { get; set; }
+    /// <summary>What the System's channel answered (null: done): for the page to show it.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<Problem>?> Reported { get; set; }
+
+    private async Task DoAsync(Func<Task<Problem?>> action)
+    {
+        var problem = await action();
+        await Reported.InvokeAsync(problem is null ? null : [problem]);
+    }
+}

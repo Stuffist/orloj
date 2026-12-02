@@ -149,7 +149,13 @@
         {
           "timing": "Active",
           "actionCost": 0,
-          "darknessCost": 0
+          "darknessCost": 0,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "PLANNING_PHASE"
+            }
+          ]
         }
       ],
       "art": {

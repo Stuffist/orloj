@@ -885,6 +885,63 @@ Planned next steps: the cards (Ministries, Artifact, planning revealed simultane
 and a line of sight shared with the opponent (the terrain outlines are in the manifest), dice
 linked to the cogs (characteristic, modifiers) and an opposed attack / reaction flow.
 
+### Solo against the System
+
+The solo mode of Occicat (« Seul — le Bloc vous attend », November 2026), from the **Play** tab
+(« Jouer en solo », `/online/solo`): a game against the System, **on the device**, without a server
+(offline too). It is an online game (`OnlineGame`, `Solo` set) whose rules run in the browser
+(`SoloChannel`, kept in localStorage under `olomoc.solo`, one at a time), shown with the online
+game's panels (table, Hors Bloc, sides), the System's turn in a frame under the planning (in the Hors
+Bloc panel, detached with it). The System's sheet is kept by the player: in the sides panel, and next
+to the mat (its cogs' HP, action tokens and Darkness clickable, as the player's own). Hors Bloc and the
+sides can be detached into their own windows (`/online/solo/offblock`, `/online/solo/camps`): each window has its
+copy of the game, taken back when another one saves it (the `storage` event). The System's card of the
+phase revealed last is played or passed in its panel, or under its phase in Hors Bloc, between the two
+rows (as a tie's Mécanisme), then « Continuer » / « Arrêter » there while its cog acts.
+
+- **Setup** (`Solo/SoloRules.cs`): the player is P1 (bottom edge), the System P2 with the Queen, the
+  Hunter and the Vermin without gifts, one on each numbered point (1: left, 2: top, 3: right, middle
+  of the edges), at random; starter decks (Ministries « Désinformation »; Artefact « Rogue »: its 12
+  cards shuffled, then 1 to 3 Rogues on top by the hostility: Amateur, Vétéran, Téméraire); agendas:
+  Prospection, Anomalie quantique, Visites, Hypogée perdu, Piles Quantar (only the System's battery,
+  2″ from point 2 on the median line).
+- **The System's planning**: a ministry drawn at random, shuffled with its activations and
+  propagandas, regardless of the ministries' constraints (Surveillance still applies to it).
+- **The System's turn**: once a phase is revealed, « Jouer la carte du Système » (the next phase is
+  only revealed once it is played or passed). A propaganda activates its highest rank cog (+2 action
+  tokens); a ministry: its text, applied by the player. An activated cog follows its **INSTINCT**
+  (Stunned: Rest; Corrupted: Rest; an enemy within range of an available ability: on the highest rank;
+  engaged: melee attack; can charge: charge; otherwise an advance directly toward the highest rank;
+  equal ranks: the closest). The app moves its miniatures on the table and pays its action tokens; the
+  player resolves each attack (dice, riposte or dodge, sheets: the System's is editable too), then
+  « continuer ». A phase revealed with equal ranks waits for its Mécanisme (drawn or passed in Hors
+  Bloc), the priority of its card saying who plays first.
+- **Limits of the generic abilities** (rulebook p.21, `Solo/SoloLimits.cs`), the same as everyone's:
+  per phase and per cog, 2 advances, 2 attacks, 2 charges, a charge counting as an advance and an
+  attack too; Rest unlimited. Until the end of the cycle: Rendement +1 advance, Couvre-feu −1 attack,
+  Trame noire no charge (the System's cogs are not hostile). Past a limit, the instinct goes on to its
+  next question; an advance that cannot get closer ends the activation (no token spent).
+- **Measures** (`Solo/SoloGeometry.cs`, from the table's positions, bases and terrain outlines):
+  ranges edge to edge; engaged: base contact or within 1″; an advance: a path of at most the movement
+  template (75.4 mm), neither through terrain (zones excepted) nor through a base, turning round them;
+  « directly toward » (core rules p.13): ending where the distance to the target is the smallest it can
+  be, in base contact if it can (an any-angle search on a 2 mm grid, only when the straight line is
+  blocked; a cog in a dead end, where no move gets it closer, stops); a charge (2 tokens): an advance
+  ending engaged with a target in sight at the start (three lines, obstructing terrain); Influence
+  putride's push the same over 1″; Visites: the move ends within one quarter when possible.
+- **Adjustments applied**: Le choix du roi (Darkness token on the target), Influence putride (pushed
+  1″ toward the Vermin), Faille quantique drawn (the System's part: the player's cog placed 2″ toward
+  its highest rank cog), Désinformation (the player's unrevealed cards shuffled in place), the
+  Anomaly's drift (1D3, 4″, on a button). The hostile phase and the passive reactions stay with the
+  player (reminders in the panel).
+- **Victory**: a player's cog out of action asks who did it; the System scores X + W (its rank, the
+  attacker's: Queen 3, Hunter 2, Vermin 1, Rogue 2). Won: 5 VP more than the System at the end of
+  the 4th cycle without the hunt at 3, or the System's Bile at 3.
+- **A smarter System later**: the decisions come from an `ISoloOpponent` (`Solo/SoloOpponent.cs`:
+  planning, propaganda, next action of a cog, Faille quantique target), `InstinctOpponent` being the
+  booklet's; another brain is added to `SoloOpponents.All` and chosen by its key
+  (`SoloGame.Opponent`), `SoloRules` still applying and checking its actions.
+
 ## Statistics
 
 `/stats/` ("Statistics" tab, `Pages/StatsPage.razor`), public, with a filter:

@@ -1572,3 +1572,25 @@ body {
     position: fixed; z-index: 1100; display: none; height: auto; border-radius: 8px;
     box-shadow: 0 6px 24px rgba(0, 0, 0, .6); pointer-events: none;
 }
+
+/* ---- Solo against the System ---- */
+/* The System's turn: a frame under the planning, in the Hors Bloc panel */
+.solo-panel { border: 1px solid var(--rust); border-radius: 8px; padding: .8rem 1rem; margin-top: 1rem; }
+.solo-outcome { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .8rem; padding: .6rem .8rem; margin-bottom: .6rem;
+    border: 1px solid var(--line); border-radius: 8px; }
+.solo-outcome.won { border-color: var(--ok); background: rgba(63, 166, 106, .1); }
+.solo-outcome.lost { border-color: var(--ko); background: rgba(193, 68, 14, .1); }
+.solo-outcome strong:first-child { font-size: 1.1rem; }
+.solo-turn p { margin: .3rem 0; }
+.solo-steps { margin: .3rem 0 .6rem; padding-left: 1.3rem; font-size: .9rem; }
+.solo-steps li:last-child { font-weight: 600; }
+.solo-credit { margin: .6rem 0; padding: .5rem .7rem; border: 1px solid var(--rust-soft); border-radius: 8px; }
+.solo-credit p { margin: 0 0 .4rem; }
+.solo-reminders { margin-top: .6rem; }
+.solo-reminders summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+.solo-reminders ul { margin: .4rem 0 0; padding-left: 1.2rem; font-size: .85rem; color: var(--muted); }
+.solo-hostility { border: 1px solid var(--line); border-radius: 8px; margin: .6rem 0; padding: .4rem .8rem; display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; }
+.solo-hostility legend { font-size: .72rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.solo-hostility label { display: flex; align-items: center; gap: .35rem; }
+.solo-choices label { display: flex; flex-direction: column; gap: .2rem; }
+.solo-choices label > span { font-size: .72rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }

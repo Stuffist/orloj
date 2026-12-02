@@ -11,7 +11,7 @@ namespace Olomoc.Online.Services;
 /// is joined again, then <see cref="Changed"/> makes the view be read again (nothing is lost, the
 /// state is on the server).
 /// </summary>
-public sealed class OnlineConnection(NavigationManager nav) : IAsyncDisposable
+public sealed class OnlineConnection(NavigationManager nav) : IGameChannel, IAsyncDisposable
 {
     private HubConnection? _hub;
     private string? _code, _token;

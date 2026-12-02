@@ -1,0 +1,19 @@
+@* The compact header of a solo game's detached window: the cycle (or the step), the hunt. *@
+@inject LocalizationService L
+
+<p class="tn-meta online-camp-meta">
+    @L.Ui("solo.title") ·
+    @if (View.Step is OnlineStep.Cycle)
+    {
+        <span>@L.Ui("online.cycle", Math.Min(View.Cycle, GameSession.Cycles), GameSession.Cycles)</span>
+    }
+    else
+    {
+        <span>@L.Ui($"online.step.{View.Step}")</span>
+    }
+    <span> · @L.Ui("play.hunt") @View.Hunt/@GameSession.MaxHunt</span>
+</p>
+
+@code {
+    [Parameter, EditorRequired] public OnlineView View { get; set; } = default!;
+}

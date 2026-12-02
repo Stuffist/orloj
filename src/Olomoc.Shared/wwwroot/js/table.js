@@ -25,6 +25,8 @@ window.olomocTable = {
 
     attach(svg, dotnet, size, margin) {
         const T = window.olomocTable;
+        // Never twice on the same board (each press and key would be heard twice): the last one only.
+        if (svg.dataset.table) T.detach(svg.dataset.table);
         const t = {
             svg, dotnet, ruler: false, drag: null, turn: null, pan: null, measure: null,
             size, view: { x: 0, y: 0, w: size, h: size },
@@ -196,12 +198,14 @@ window.olomocTable = {
         apply();
         const id = Math.random().toString(36).slice(2);
         T._tables.set(id, t);
+        svg.dataset.table = id;
         return id;
     },
 
     detach(id) {
         const t = window.olomocTable._tables.get(id);
         if (!t) return;
+        if (t.svg.dataset.table === id) delete t.svg.dataset.table;
         t.svg.removeEventListener("pointerdown", t.down);
         t.svg.removeEventListener("pointermove", t.move);
         t.svg.removeEventListener("pointerup", t.up);

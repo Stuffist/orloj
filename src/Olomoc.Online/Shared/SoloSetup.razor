@@ -1,0 +1,111 @@
+@* A new solo game against the System (« Seul — le Bloc vous attend », Occicat): the player's name and cabal,
+   the agenda (one of the five of the solo mode, or drawn), its placement where it leaves a choice, the
+   hostility (the Rogues on top of the Artefact). The System's cabal, the decks and the deployment of its
+   cogs are set by the solo mode. *@
+@using Olomoc.Solo
+@inject LocalizationService L
+@inject MyGames Games
+
+<section class="panel solo-setup">
+    <h2>@L.Ui("solo.setup.title")</h2>
+    <p class="hint">@L.Ui("solo.setup.intro")</p>
+    <p class="hint">
+        @L.Ui("solo.setup.rules")
+        <a href="@RulesLink" target="_blank" rel="noopener">@L.Ui("solo.setup.rulesLink")</a>
+    </p>
+
+    <div class="field">
+        <label for="solo-name">@L.Ui("online.name")</label>
+        <input id="solo-name" type="text" maxlength="@OnlineRules.MaxNameLength" @bind="_name" @bind:event="oninput" />
+    </div>
+
+    <div class="field">
+        <span class="online-label">@L.Ui("solo.setup.cabal")</span>
+        <CabalPicker Index="0" Value="_cabal" ValueChanged="c => _cabal = c" />
+    </div>
+
+    <div class="online-inline solo-choices">
+        <label>
+            <span>@L.Ui("solo.setup.agenda")</span>
+            <select value="@_agenda" @onchange="e => { _agenda = e.Value?.ToString() ?? Random; _variant = null; }">
+                <option value="@Random">🎲 @L.Ui("solo.setup.random")</option>
+                @foreach (var id in SoloRules.Agendas)
+                {
+                    <option value="@id">@L.Ui($"agenda.{id}")</option>
+                }
+            </select>
+        </label>
+        @if (AgendaSetups.Of(_agenda) is { Variants.Count: > 1 } setup && _agenda != SoloRules.QuantarBatteries)
+        {
+            <label>
+                <span>@L.Ui("online.offblock.variant")</span>
+                <select value="@(_variant ?? "")" @onchange="e => _variant = e.Value?.ToString() is { Length: > 0 } v ? v : null">
+                    <option value="">🎲 @L.Ui("solo.setup.random")</option>
+                    @foreach (var v in setup.Variants)
+                    {
+                        <option value="@v.Id">@L.Ui($"online.agenda.variant.{v.Id}")</option>
+                    }
+                </select>
+            </label>
+        }
+    </div>
+
+    <fieldset class="solo-hostility">
+        <legend>@L.Ui("solo.setup.hostility")</legend>
+        @foreach (var level in Enum.GetValues<Hostility>())
+        {
+            var l = level;
+            <label>
+                <input type="radio" name="solo-hostility" checked="@(_hostility == l)" @onchange="() => _hostility = l" />
+                @L.Ui($"solo.hostility.{l}") <span class="hint">@L.Ui("solo.hostility.rogues", (int)l)</span>
+            </label>
+        }
+    </fieldset>
+
+    <Problems Items="_problems" />
+    <div class="online-inline">
+        <button class="btn primary" type="button" disabled="@(_busy || _cabal is null)" @onclick="StartAsync">@L.Ui("solo.setup.start")</button>
+        @if (_cabal is null)
+        {
+            <span class="hint">@L.Ui("solo.setup.needCabal")</span>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Starts the game with these settings; the problems that prevented it.</summary>
+    [Parameter, EditorRequired] public Func<SoloOptions, Task<IReadOnlyList<Problem>>> Start { get; set; } = default!;
+
+    private const string Random = "";
+    private string _name = "";
+    private CabalExport? _cabal;
+    private string _agenda = Random;
+    private string? _variant;
+    private Hostility _hostility = Hostility.Amateur;
+    private bool _busy;
+    private IReadOnlyList<Problem>? _problems;
+
+    private string RulesLink => L.Current == "fr"
+        ? "https://www.occicat.com/wp-content/uploads/2026/11/Seul_2026.pdf"
+        : "https://www.occicat.com/wp-content/uploads/2026/11/Seul_2026_EN.pdf";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Games.EnsureLoadedAsync();
+        _name = await Games.KnownNameAsync() ?? "";
+    }
+
+    private async Task StartAsync()
+    {
+        if (_cabal is null) return;
+        _busy = true;
+        try
+        {
+            var agenda = _agenda.Length > 0 ? _agenda : SoloRules.Agendas[System.Random.Shared.Next(SoloRules.Agendas.Count)];
+            var name = _name.Trim().Length > 0 ? _name.Trim() : await Games.DefaultNameAsync();
+            if (_name.Trim().Length > 0) await Games.RememberNameAsync(name);
+            _problems = await Start(new SoloOptions(name, L.Ui("solo.system"), _cabal, agenda, _hostility, _agenda.Length > 0 ? _variant : null));
+        }
+        finally { _busy = false; }
+    }
+}

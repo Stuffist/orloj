@@ -100,7 +100,13 @@ public static class DeckRules
         if (decks.ArtifactDeck is not null) return null;
         if (g.Agenda?.Artifact is not { } deck) return Problem.Of("onlineDecksNone");
         var cards = Shuffle(CardDecks.ArtifactDeck(deck), random);
-        if (g.Agenda.Id == OnlineRules.Visits)
+        // Solo: the hostility's Rogue cards (1 to 3, at random) on top, the others left where they are.
+        if (g.Solo is { } solo)
+        {
+            var rogues = cards.Where(IsRogue).Take((int)solo.Hostility).ToList();
+            cards = [.. rogues, .. cards.Where(id => !rogues.Contains(id))];
+        }
+        else if (g.Agenda.Id == OnlineRules.Visits)
             cards = [.. cards.Where(IsRogue), .. cards.Where(id => !IsRogue(id))];
         decks.ArtifactDeck = deck;
         decks.Pile = cards;

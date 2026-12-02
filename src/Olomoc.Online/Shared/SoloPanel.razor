@@ -1,0 +1,180 @@
+@* The System of a solo game: the outcome once decided; its card of the phase revealed last (who is
+   active first, from the ranks), « Jouer » (its brain decides, the moves are made on the table) and the
+   steps it took, waiting for the player to resolve each attack (dice, sheets); the player's cogs out of
+   action, to credit (X + W victory points); the Anomaly's drift; the solo adjustments to keep in mind.
+   A frame under the planning, in the Hors Bloc panel (detached with it). *@
+@using Olomoc.Solo
+@inject LocalizationService L
+@inject CatalogService Catalog
+@inject SoloChannel Solo
+
+@{
+    var g = Game;
+    var solo = g.Solo!;
+    var (outcome, reason) = SoloRules.Outcome(g);
+    var phase = SoloRules.Unplayed(g);
+    var turn = solo.Turn;
+}
+<section class="solo-panel">
+    <div class="online-camps-head">
+        <h2>@L.Ui("solo.panel.title")</h2>
+        <span class="hint">@L.Ui($"solo.hostility.{solo.Hostility}") · @L.Ui("solo.hostility.rogues", (int)solo.Hostility)</span>
+    </div>
+
+    @if (outcome != SoloOutcome.Playing)
+    {
+        <div class="solo-outcome @(outcome == SoloOutcome.Won ? "won" : "lost")" role="status">
+            <strong>@L.Ui($"solo.outcome.{outcome}")</strong>
+            <span>@L.Ui($"solo.outcome.reason.{reason}", SoloRules.VictoryMargin)</span>
+            <span class="online-score">@View.Seats[0].Name <strong>@View.Seats[0].State?.VictoryPoints</strong> – <strong>@View.Seats[1].State?.VictoryPoints</strong> @View.Seats[1].Name</span>
+        </div>
+    }
+
+    <Problems Items="_problems" />
+
+    @if (outcome == SoloOutcome.Playing && View.Step == OnlineStep.Cycle)
+    {
+        <div class="solo-turn">
+            @if (turn is { Done: false })
+            {
+                <p><strong>@L.Ui("solo.turn.phase", turn.Phase + 1)</strong> · @CardName(turn.Card)</p>
+                @Steps(turn)
+                <div class="online-inline">
+                    @if (turn.Waiting)
+                    {
+                        <button class="btn primary" type="button" @onclick="() => DoAsync(Solo.ContinueAsync)">@L.Ui("solo.turn.continue")</button>
+                    }
+                    <button class="btn small" type="button" title="@L.Ui("solo.turn.stop.title")" @onclick="() => DoAsync(Solo.PassAsync)">@L.Ui("solo.turn.stop")</button>
+                </div>
+                @if (turn.Waiting)
+                {
+                    <p class="hint">@L.Ui("solo.turn.resolve")</p>
+                }
+            }
+            else if (phase is { } p)
+            {
+                var card = g.Planning!.Slots[SoloGame.SystemSeat].ElementAtOrDefault(p) ?? "";
+                <p><strong>@L.Ui("solo.turn.phase", p + 1)</strong> · @CardName(card)</p>
+                <p class="hint">@Verdict(p)</p>
+                <div class="online-inline">
+                    <button class="btn primary" type="button" @onclick="() => DoAsync(Solo.PlayAsync)">@L.Ui("solo.turn.play")</button>
+                    <button class="btn small" type="button" title="@L.Ui("solo.turn.pass.title")" @onclick="() => DoAsync(Solo.PassAsync)">@L.Ui("solo.turn.pass")</button>
+                </div>
+            }
+            else
+            {
+                @if (turn is { Done: true })
+                {
+                    <p><strong>@L.Ui("solo.turn.phase", turn.Phase + 1)</strong> · @CardName(turn.Card)</p>
+                    @Steps(turn)
+                }
+                <p class="hint">@L.Ui((g.Planning?.Revealed ?? 0) >= PlanningRules.Slots ? "solo.turn.cycleDone" : "solo.turn.reveal")</p>
+            }
+        </div>
+
+        @foreach (var id in solo.Pending)
+        {
+            var cog = id;
+            var suggested = SoloRules.AttackerOf(g, cog);
+            var rank = g.Seats[SoloGame.PlayerSeat].State?.Cogs.FirstOrDefault(c => c.CogId == cog)?.Rank ?? 0;
+            <div class="solo-credit">
+                <p>@L.Ui("solo.credit.question", CogName(cog))</p>
+                <div class="online-inline">
+                    @foreach (var attacker in SoloRules.SystemCogs)
+                    {
+                        var a = attacker;
+                        var w = Catalog.CogById(a)?.Rank ?? 0;
+                        <button class="btn small @(suggested == a ? "primary" : null)" type="button" @onclick="() => CreditAsync(cog, w)">
+                            @CogName(a) (+@(rank + w))
+                        </button>
+                    }
+                    <button class="btn small" type="button" @onclick="() => CreditAsync(cog, SoloRules.RogueRank)">@L.Ui("solo.credit.rogue") (+@(rank + SoloRules.RogueRank))</button>
+                    <button class="btn small" type="button" title="@L.Ui("solo.credit.none.title")" @onclick="() => CreditAsync(cog, null)">@L.Ui("solo.credit.none")</button>
+                </div>
+            </div>
+        }
+
+        @if (g.Agenda?.Id == SoloRules.QuantumAnomaly)
+        {
+            <div class="online-inline">
+                <button class="btn small" type="button" title="@L.Ui("solo.anomaly.title")" @onclick="() => DoAsync(Solo.DriftAnomalyAsync)">🎲 @L.Ui("solo.anomaly")</button>
+            </div>
+        }
+    }
+
+    <details class="solo-reminders">
+        <summary>@L.Ui("solo.reminders.title")</summary>
+        <ul>
+            <li>@L.Ui("solo.reminders.victory", SoloRules.VictoryMargin)</li>
+            <li>@L.Ui("solo.reminders.points")</li>
+            <li>@L.Ui("solo.reminders.limits")</li>
+            <li>@L.Ui("solo.reminders.reactions")</li>
+            <li>@L.Ui("solo.reminders.hostile")</li>
+            <li>@L.Ui("solo.reminders.alliance")</li>
+            <li>@L.Ui("solo.reminders.adjustments")</li>
+            @if (g.Agenda?.Id is { } agenda)
+            {
+                <li>@L.Ui($"solo.reminders.agenda.{agenda}")</li>
+            }
+        </ul>
+    </details>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public OnlineView View { get; set; } = default!;
+    [Parameter, EditorRequired] public OnlineGame Game { get; set; } = default!;
+    /// <summary>The game changed here: the page reads its view again.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private IReadOnlyList<Problem>? _problems;
+
+    private async Task DoAsync(Func<Task<Problem?>> action)
+    {
+        var problem = await action();
+        _problems = problem is null ? null : [problem];
+        await Changed.InvokeAsync();
+    }
+
+    private Task CreditAsync(string cog, int? rank) => DoAsync(() => Solo.CreditAsync(cog, rank));
+
+    private RenderFragment Steps(SoloTurn turn) => __builder =>
+    {
+        <ol class="solo-steps">
+            @foreach (var step in turn.Steps)
+            {
+                <li>@StepText(step)</li>
+            }
+        </ol>
+    };
+
+    // Who is active first in the phase (the higher rank; equal: a Mécanisme, the priority on its card).
+    private string Verdict(int phase)
+    {
+        var ranks = View.Planning?.Ranks;
+        var (mine, system) = (ranks?.ElementAtOrDefault(0)?.ElementAtOrDefault(phase) ?? 0, ranks?.ElementAtOrDefault(1)?.ElementAtOrDefault(phase) ?? 0);
+        if (mine != system) return L.Ui("online.offblock.active", View.Seats[mine > system ? 0 : 1].Name);
+        // A tie: the Mécanisme (drawn or passed in Hors Bloc), then the priority of its Artefact card.
+        if (View.Planning?.Priorities.ElementAtOrDefault(phase) is not { } card) return L.Ui("solo.turn.tie");
+        return CardDecks.Artifact(card)?.Priority is { } player && View.SeatOfPlayer(player) is { } seat
+            ? L.Ui("online.offblock.priority", View.Seats[seat].Name)
+            : L.Ui("online.offblock.priority.unknown");
+    }
+
+    private string CogName(string id) => Catalog.CogById(id) is { } c ? L.CogName(c).Text : id;
+
+    private string CardName(string card) => card.Split(':', 2) switch
+    {
+        ["act", var cog] => L.Ui("solo.card.activation", CogName(cog)),
+        ["min", var id] => CardDecks.Ministry(id)?.Name ?? id,
+        ["prop", var n] => L.Ui("online.offblock.propaganda", n),
+        _ => card,
+    };
+
+    private string Arg(string a) => a.StartsWith("cog:", StringComparison.Ordinal) ? CogName(a[4..]) : a;
+
+    private string StepText(SoloStep step) => step.Key switch
+    {
+        "ministry" when CardDecks.Ministry(step.Args.ElementAtOrDefault(0)) is { } m => L.Ui("solo.step.ministry", m.Name, CardDecks.Text(m) ?? ""),
+        _ => L.Ui($"solo.step.{step.Key}", step.Args.Select(Arg).ToArray<object>()),
+    };
+}
