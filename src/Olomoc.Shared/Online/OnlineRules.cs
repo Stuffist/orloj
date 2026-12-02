@@ -17,7 +17,7 @@ public static class OnlineRules
     public const int MaxNameLength = 40;
     public const int MaxNoteLength = 200;
     public const int MaxLog = 200;
-    public const int UndoDepth = 30;
+    public const int UndoDepth = 60;
     public const int InitiativeDice = 5;
     public const int Success = 5;               // success threshold of the D6 (rulebook p.10)
     public const int MaxVictoryPoints = 99;
@@ -221,11 +221,42 @@ public static class OnlineRules
         if (g.First != seat) return Problem.Of("onlineNotFirst");
         if (g.Agenda is not { Artifact: not null, Ministry: not null }) return Problem.Of("onlineDecksNone");
         if (DeckRules.Started(g)) return Problem.Of("onlineDealt");
+        // As it was, for P1 to undo it (a wrong deck or variant).
+        var undo = new SetUpUndo { Decks = DecksJson(g), Escort = g.Escort, FirstState = g.Seats[seat].State is { } st ? GameSession.ToJson(st) : null };
+        var nextId = g.Table?.NextId ?? 1;
         // Placing checks everything before changing anything; dealing and the pile cannot fail after it.
         // An agenda with nothing on the mat (Visites, Sabotage…): only the cards.
         if (AgendaSetups.Of(g.Agenda.Id) is { Variants.Count: > 0 } && AgendaSetups.Place(g, seat, variant, manifest, now) is { } p) return p;
         DeckRules.SetUp(g, seat, random, now);
         if (g.Agenda.Id == Cartographer) Escort(g, catalog, now);
+        else undo.FirstState = null;
+        undo.DecksAfter = DecksJson(g);
+        var placed = new TableUndo();
+        placed.Pieces.AddRange((g.Table?.Pieces ?? []).Where(x => x.Id >= nextId).Select(x => new PieceBefore { Id = x.Id }));
+        Remember(g.Seats[seat], new UndoStep { SetUp = undo, Table = placed });
+        return null;
+    }
+
+    private static string? DecksJson(OnlineGame g) => g.Decks is null ? null : System.Text.Json.JsonSerializer.Serialize(g.Decks);
+
+    /// <summary>
+    /// « Placer + distribuer » undone (by P1, its step the latest of their history): the agenda's
+    /// elements off the mat, the decks as before the deal (to choose again), Robert Kadlec out of P1's
+    /// cabal. Not once a card was played since (planning, Mécanisme…): the other player's game would go.
+    /// </summary>
+    private static Problem? UndoSetUp(OnlineGame g, int seat, UndoStep step)
+    {
+        var setUp = step.SetUp!;
+        if (DecksJson(g) != setUp.DecksAfter || g.Planning is { } planning && (planning.Revealed > 0 || planning.Slots.Any(s => s.Any(c => c is not null))))
+            return Problem.Of("onlineSetUpPlayed");
+        if (step.Table is { } table && TableRules.Undo(g, table) is { } p) return p;
+        g.Decks = setUp.Decks is null ? null : System.Text.Json.JsonSerializer.Deserialize<OnlineDecks>(setUp.Decks);
+        g.Escort = setUp.Escort;
+        if (setUp.FirstState is not null && GameSession.FromJson(setUp.FirstState) is { } before)
+        {
+            g.Seats[seat].State = before;
+            g.Seats[seat].StateRevision++;
+        }
         return null;
     }
 
@@ -241,7 +272,7 @@ public static class OnlineRules
         var cog = GameSession.NewGame(null, null, [kadlec], new Equipment?[] { null }).Cogs[0];
         state.Cogs = [.. state.Cogs.Append(cog).OrderByDescending(c => c.Rank)];
         g.Seats[first].StateRevision++;
-        g.Seats[first].Undo.Clear();          // the states before him would remove him
+        g.Seats[first].History.RemoveAll(h => h.State is not null);          // the states before him would remove him
         g.Escort = first;
         Log(g, first, now, "kadlecJoins");
     }
@@ -270,7 +301,7 @@ public static class OnlineRules
             s.Initiative = null;
             s.State = null;
             s.StateRevision++;            // a side sent from before the restart is refused
-            s.Undo.Clear();
+            s.History.Clear();
             s.EndCycleReady = false;
         }
         Log(g, seat, now, "restart");
@@ -333,15 +364,32 @@ public static class OnlineRules
         return null;
     }
 
+    /// <summary>
+    /// The player's latest change undone, whichever it was: a change of their side (during a cycle), or
+    /// one of their actions on the table (the pieces it touched put back as they were).
+    /// </summary>
     public static Problem? Undo(OnlineGame g, int seat, DateTimeOffset now)
     {
-        if (NotAt(g, OnlineStep.Cycle) is { } p) return p;
         var s = g.Seats[seat];
-        if (s.Undo.Count == 0 || GameSession.FromJson(s.Undo[^1]) is not { } previous) return Problem.Of("onlineNothingToUndo");
-        s.Undo.RemoveAt(s.Undo.Count - 1);
-        s.State = previous;
-        s.StateRevision++;
-        Log(g, seat, now, "undo");
+        if (s.History.Count == 0) return Problem.Of("onlineNothingToUndo");
+        var step = s.History[^1];
+        if (step.SetUp is not null)
+        {
+            if (UndoSetUp(g, seat, step) is { } p) return p;
+        }
+        else if (step.Table is { } table)
+        {
+            if (TableRules.Undo(g, table) is { } p) return p;
+        }
+        else
+        {
+            if (NotAt(g, OnlineStep.Cycle) is { } p) return p;
+            if (GameSession.FromJson(step.State) is not { } previous) return Problem.Of("onlineNothingToUndo");
+            s.State = previous;
+            s.StateRevision++;
+        }
+        s.History.RemoveAt(s.History.Count - 1);
+        Log(g, seat, now, step.SetUp is not null ? "undoSetUp" : step.Table is null ? "undo" : "undoTable");
         return null;
     }
 
@@ -362,7 +410,7 @@ public static class OnlineRules
             var bile = session.EndCycle();
             s.State = session.State;
             s.StateRevision++;
-            s.Undo.Clear();
+            s.History.Clear();
             s.EndCycleReady = false;
             if (bile > 0) Log(g, g.Seats.IndexOf(s), now, "bile", bile.ToString());
         }
@@ -408,10 +456,13 @@ public static class OnlineRules
         return null;
     }
 
-    private static void Remember(Seat s)
+    private static void Remember(Seat s) => Remember(s, new UndoStep { State = GameSession.ToJson(s.State!) });
+
+    /// <summary>A step of the player's undo history (the oldest forgotten beyond <see cref="UndoDepth"/>).</summary>
+    internal static void Remember(Seat s, UndoStep step)
     {
-        s.Undo.Add(GameSession.ToJson(s.State!));
-        if (s.Undo.Count > UndoDepth) s.Undo.RemoveAt(0);
+        s.History.Add(step);
+        if (s.History.Count > UndoDepth) s.History.RemoveAt(0);
     }
 
     /// <summary>Over: the 4th cycle ended, or a Bile or the hunt at 3 (whether the result is confirmed or not).</summary>
@@ -458,7 +509,7 @@ public static class OnlineRules
                 s.Initiative,
                 hidden ? null : s.State,
                 s.StateRevision,
-                me == i && s.Undo.Count > 0,
+                me == i && s.History.Count > 0,
                 s.EndCycleReady,
                 IsOver(s));
         }).ToList(),

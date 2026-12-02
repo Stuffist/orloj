@@ -1,6 +1,6 @@
 @page "/builder/play"
 @namespace Olomoc.Builder.Pages
-@implements IDisposable
+@implements IAsyncDisposable
 @inject CatalogService Catalog
 @inject LocalizationService L
 @inject GameStore Games
@@ -158,7 +158,35 @@ else
 
     private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
 
-    public void Dispose() => L.Changed -= OnLanguageChanged;
+    // Ctrl+Z (⌘Z), outside the text fields: the same undo as the button.
+    private DotNetObjectReference<Play>? _self;
+    private int? _undoKey;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        _undoKey = await JS.InvokeAsync<int>("olomoc.onUndoKey", _self, nameof(UndoKey));
+    }
+
+    [JSInvokable]
+    public async Task UndoKey()
+    {
+        if (Games.Session is not { CanUndo: true }) return;
+        await Undo();
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        L.Changed -= OnLanguageChanged;
+        if (_undoKey is { } id)
+        {
+            try { await JS.InvokeVoidAsync("olomoc.offUndoKey", id); }
+            catch (JSDisconnectedException) { }
+        }
+        _self?.Dispose();
+    }
 
     private bool _wasOver;                             // to announce the end of the game only once
 

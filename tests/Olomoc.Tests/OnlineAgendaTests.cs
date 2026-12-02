@@ -142,6 +142,35 @@ public class OnlineAgendaTests
     }
 
     [Fact]
+    public async Task P1_undoes_the_setup_to_choose_again_until_a_card_is_played()
+    {
+        var g = await SetUp("LOST_HYPOGEUM", "rise");
+        var d = await AppData.GetAsync();
+        Assert.NotEmpty(g.Table!.Pieces);
+        Assert.Equal("onlineNothingToUndo", Key(Do(g, 0, new(OnlineCommandType.Undo), d)));      // P2: not theirs
+
+        // Undone: the doors off the mat, the decks not dealt, to choose again.
+        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
+        Assert.Empty(g.Table.Pieces);
+        Assert.False(DeckRules.Started(g));
+        Assert.Equal("undoSetUp", g.Log[^1].Key);
+        Ok(Do(g, 1, new(OnlineCommandType.SetDecks, Decks: ["PARASITE", "DISINFORMATION"]), d));
+        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "fall"), d));
+        Assert.Equal(("PARASITE", 3), (g.Decks!.ArtifactDeck, g.Table.Pieces.Count));
+
+        // A card played since (here a Mécanisme): the other player's game would go, refused.
+        g.Decks.Mechanisms++;
+        Assert.Equal("onlineSetUpPlayed", Key(Do(g, 1, new(OnlineCommandType.Undo), d)));
+        Assert.True(DeckRules.Started(g));
+
+        // Le Cartographe: Robert Kadlec leaves P1's cabal again.
+        var escort = await SetUp("CARTOGRAPHER", null);
+        Ok(Do(escort, 1, new(OnlineCommandType.Undo), d));
+        Assert.Equal((3, (int?)null), (escort.Seats[1].State!.Cogs.Count, escort.Escort));
+        Assert.DoesNotContain(escort.Seats[1].State!.Cogs, c => c.CogId == CardDecks.Kadlec);
+    }
+
+    [Fact]
     public async Task Le_Cartographe_Kadlec_joins_P1_his_activation_instead_of_a_propaganda()
     {
         var g = await SetUp("CARTOGRAPHER", null);
