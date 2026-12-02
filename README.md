@@ -210,7 +210,8 @@ The card catalog is **language-neutral**; texts live in per-language packs.
   of Dykovia and Maisel).
 - `src/Olomoc.Shared/wwwroot/data/olomoc-table.json` and `img/table/boards|terrain|markers|tokens|templates/` —
   what can be put on the table of an online game: the 16″ game mats, the terrain (size,
-  obstructing or not, outline), the markers, the token of each cog and equipment/boon (catalog id,
+  obstructing or not, outline: traced by the tool in the image's opaque pixels, the module's own
+  outlines being off for some pieces), the markers, the token of each cog and equipment/boon (catalog id,
   base diameter), and the movement templates (length, width). Sizes in mm. Imported from Occicat's Vassal module, with their permission, by
   `tools/VassalImport` (images copied as they are; in the module, 30 px = 1″; the objectives' bases (30 mm) and the push template (25 mm) are set by the tool). With a new
   version of the module:
@@ -794,12 +795,15 @@ connection.
     near a magnetic template comes to touch it at that place. Shown while dragging (`js/table.js`:
     a template is a capsule, its contact with a round base is exact). Placement stays free otherwise.
   - **No overlapping**: nothing goes over an objective marker (miniatures, movement templates), and
-    miniatures (cogs, hostiles: Rogue, Parasite, the Gargoyle) not over one another. A piece put down
-    over one (dragged, placed, pasted, moved by the arrows, turned) is moved without turning to touch
-    it: a base to the closest place touching one obstacle, or two when wedged between them, a template
-    pushed out of each objective (it may touch miniatures: its magnet). While dragging it slides around
-    them (`js/table.js`; the same geometry in `TableGeometry` for the rest). Equipment tokens, other
-    markers and terrain stay free; the server does not check it (free play).
+    miniatures (cogs, hostiles: Rogue, Parasite, the Gargoyle) neither over one another, nor over a
+    template, nor through terrain (its outline as drawn; not the zones de Fiel and hostile, flat on
+    the ground). A piece put down over one (dragged, placed, pasted, moved by the arrows, turned) is
+    moved without turning to touch it: a base to the closest place touching one obstacle, or two when
+    wedged between them (or in a recess of a terrain piece), else the closest free place around; a
+    template pushed out of each objective (it may touch miniatures: its magnet). While dragging it
+    slides around them (`js/table.js`; the same geometry in `TableGeometry` for the rest). Equipment
+    tokens, other markers, terrain itself and templates over terrain stay free; the server does not
+    check it (free play).
   - **Keyboard** (outside the text fields), on the selected piece: arrows move it by 0.1″ (Shift:
     1″; sent once the keys stop for a moment), Ctrl+arrows turn terrain and templates by 5° (Shift:
     15°), 1 to 9 toggle its ranges (0 removes them), Ctrl+C then Ctrl+V paste a copy half an inch

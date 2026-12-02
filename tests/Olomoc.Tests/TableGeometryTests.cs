@@ -90,4 +90,58 @@ public class TableGeometryTests
         var at = ClearBase(205, 200, 15, [new Disc(200, 200, 15)]);
         Assert.Equal((230, 200), (Math.Round(at.X, 3), Math.Round(at.Y, 3)));
     }
+
+    // ---- Terrain ----
+
+    // A 100 × 100 mm block from (100, 100) to (200, 200), and an L: that block without its top-right quarter.
+    private static readonly IReadOnlyList<(double X, double Y)> Block = [(100, 100), (200, 100), (200, 200), (100, 200)];
+    private static readonly IReadOnlyList<(double X, double Y)> Ell = [(100, 100), (150, 100), (150, 150), (200, 150), (200, 200), (100, 200)];
+
+    private static (double X, double Y) Round((double X, double Y) p) => (Math.Round(p.X, 3), Math.Round(p.Y, 3));
+
+    [Fact]
+    public void A_cog_never_ends_on_terrain_pushed_out_by_its_closest_side()
+    {
+        // Deep inside, nearer the right side: out on the right, touching it.
+        Assert.Equal((215, 160), Round(ClearBase(190, 160, 15, [], null, [Block])));
+        // Overlapping its top side from outside: up against it.
+        Assert.Equal((150, 85), Round(ClearBase(150, 95, 15, [], null, [Block])));
+        // Clear of it, or touching it: where it is.
+        Assert.Equal((150, 80), ClearBase(150, 80, 15, [], null, [Block]));
+        Assert.Equal((150, 85), ClearBase(150, 85, 15, [], null, [Block]));
+    }
+
+    [Fact]
+    public void A_cog_fits_in_a_recess_of_terrain_touching_both_sides()
+    {
+        // In the L's empty corner, too close to its inner corner: against both inner sides.
+        Assert.Equal((165, 135), Round(ClearBase(160, 140, 15, [], null, [Ell])));
+        // Against the terrain and a cog: touching both, overlapping neither.
+        var cog = new Disc(240, 160, 15);
+        var at = ClearBase(212, 165, 15, [cog], null, [Block]);
+        Assert.InRange(at.X, 215 - Tolerance, 215 + Tolerance);
+        Assert.InRange(Distance(at, (cog.X, cog.Y)), 30 - Tolerance, 30 + Tolerance);
+    }
+
+    [Fact]
+    public void Terrain_turns_with_its_piece_and_zones_are_not_solid()
+    {
+        // A 20 × 10 outline turned a quarter clockwise (y down): lengthwise along y.
+        var turned = Place([[-10, -5], [10, -5], [10, 5], [-10, 5]], 100, 100, 90);
+        Assert.Equal([(105, 90), (105, 110), (95, 110), (95, 90)], turned.Select(Round));
+        TablePiece Terrain(string id) => new() { Kind = PieceKind.Terrain, Ref = id };
+        Assert.True(Blocks(PieceKind.Cog, "1R01", Terrain("cuve-1")) && Blocks(PieceKind.Marker, "rogue", Terrain("bunker")));
+        Assert.False(Blocks(PieceKind.Cog, "1R01", Terrain("zone-de-fiel-1")) || Blocks(PieceKind.Cog, "1R01", Terrain("zone-hostile")));
+        Assert.False(Blocks(PieceKind.Template, "move", Terrain("cuve-1")) || Blocks(PieceKind.Equipment, "E01", Terrain("cuve-1")));
+    }
+
+    [Fact]
+    public void Every_solid_terrain_has_an_outline_drawn_within_its_image()
+    {
+        foreach (var t in OnlineTestGame.Manifest.Value.Terrain.Where(t => IsSolid(PieceKind.Terrain, t.Id)))
+        {
+            Assert.True(t.Outline is { Count: >= 3 }, t.Id);
+            Assert.All(t.Outline!, p => Assert.True(Math.Abs(p[0]) <= t.Width / 2 + 0.1 && Math.Abs(p[1]) <= t.Height / 2 + 0.1, $"{t.Id}: {p[0]}, {p[1]}"));
+        }
+    }
 }
