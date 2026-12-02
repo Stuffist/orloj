@@ -442,6 +442,52 @@
       "published": true
     },
     {
+      "id": "1R32",
+      "ministries": [
+        "SECURITY"
+      ],
+      "rank": 3,
+      "baseSize": 30,
+      "stats": {
+        "tech": 3,
+        "melee": 3,
+        "ranged": 5,
+        "dodge": 5
+      },
+      "lifeLine": [
+        "S",
+        "S",
+        "S",
+        "T",
+        "R",
+        "R",
+        "S",
+        "T",
+        "S",
+        "S",
+        "S",
+        "S"
+      ],
+      "abilities": [
+        {
+          "timing": "Permanent",
+          "actionCost": 0,
+          "darknessCost": 0,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "CYCLE"
+            }
+          ]
+        }
+      ],
+      "set": "Les Premiers Marcheurs",
+      "art": {
+        "front": "1R32_recto.jpg"
+      },
+      "published": true
+    },
+    {
       "id": "2R02",
       "ministries": [
         "PROGRESS"
@@ -810,6 +856,52 @@
       ],
       "art": {
         "front": "2R28_recto.jpg"
+      },
+      "published": true
+    },
+    {
+      "id": "2R31",
+      "ministries": [
+        "FRINGE"
+      ],
+      "rank": 2,
+      "baseSize": 30,
+      "stats": {
+        "tech": 4,
+        "melee": 2,
+        "ranged": 0,
+        "dodge": 4
+      },
+      "lifeLine": [
+        "S",
+        "S",
+        "S",
+        "T",
+        "R",
+        "S",
+        "S",
+        "S",
+        "T",
+        "S",
+        "S",
+        "S"
+      ],
+      "abilities": [
+        {
+          "timing": "Active",
+          "actionCost": 0,
+          "darknessCost": 1,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "GAME"
+            }
+          ]
+        }
+      ],
+      "set": "Les Premiers Marcheurs",
+      "art": {
+        "front": "2R31_recto.jpg"
       },
       "published": true
     },
@@ -2431,6 +2523,98 @@
       ],
       "art": {
         "front": "6_E45.jpg"
+      },
+      "set": "2026",
+      "published": true
+    },
+    {
+      "id": "E46",
+      "kind": "EQUIPMENT",
+      "ministry": "SECURITY",
+      "abilities": [
+        {
+          "timing": "Permanent",
+          "actionCost": 0,
+          "darknessCost": 1,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "CYCLE"
+            }
+          ]
+        }
+      ],
+      "art": {
+        "front": "5_E46.jpg"
+      },
+      "set": "2026",
+      "published": true
+    },
+    {
+      "id": "E47",
+      "kind": "EQUIPMENT",
+      "ministry": "FRINGE",
+      "abilities": [
+        {
+          "timing": "Permanent",
+          "actionCost": 0,
+          "darknessCost": 0,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "PLANNING_PHASE"
+            }
+          ]
+        }
+      ],
+      "art": {
+        "front": "8_E47.jpg"
+      },
+      "set": "2026",
+      "published": true
+    },
+    {
+      "id": "E48",
+      "kind": "EQUIPMENT",
+      "ministry": "FRINGE",
+      "abilities": [
+        {
+          "timing": "Permanent",
+          "actionCost": 0,
+          "darknessCost": 0,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "CYCLE"
+            }
+          ]
+        }
+      ],
+      "art": {
+        "front": "8_E48.jpg"
+      },
+      "set": "2026",
+      "published": true
+    },
+    {
+      "id": "E49",
+      "kind": "EQUIPMENT",
+      "faction": "URKARAS",
+      "abilities": [
+        {
+          "timing": "Permanent",
+          "actionCost": 0,
+          "darknessCost": 0,
+          "frequencies": [
+            {
+              "count": 1,
+              "per": "CYCLE"
+            }
+          ]
+        }
+      ],
+      "art": {
+        "front": "93_E49.jpg"
       },
       "set": "2026",
       "published": true

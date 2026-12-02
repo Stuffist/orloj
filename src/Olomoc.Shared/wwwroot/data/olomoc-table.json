@@ -4364,6 +4364,11 @@
       "base": 30
     },
     {
+      "id": "1R32",
+      "image": "img/table/tokens/1R32.png",
+      "base": 30
+    },
+    {
       "id": "2R02",
       "image": "img/table/tokens/2R02.png",
       "base": 30
@@ -4406,6 +4411,11 @@
     {
       "id": "2R28",
       "image": "img/table/tokens/2R28.png",
+      "base": 30
+    },
+    {
+      "id": "2R31",
+      "image": "img/table/tokens/2R31.png",
       "base": 30
     },
     {
@@ -4726,6 +4736,26 @@
     {
       "id": "E45",
       "image": "img/table/tokens/E45.png",
+      "base": 30
+    },
+    {
+      "id": "E46",
+      "image": "img/table/tokens/E46.png",
+      "base": 30
+    },
+    {
+      "id": "E47",
+      "image": "img/table/tokens/E47.png",
+      "base": 30
+    },
+    {
+      "id": "E48",
+      "image": "img/table/tokens/E48.png",
+      "base": 30
+    },
+    {
+      "id": "E49",
+      "image": "img/table/tokens/E49.png",
       "base": 30
     }
   ],
