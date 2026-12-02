@@ -154,6 +154,16 @@
         }
       ]
     },
+    "1R32": {
+      "name": "Boyach",
+      "title": "Survival Expert",
+      "abilities": [
+        {
+          "name": "Hell Is My Playground",
+          "gameEffect": "At the start of the hostile phase, Boyach may perform one generic ability for free."
+        }
+      ]
+    },
     "2R02": {
       "name": "Kubik Oktobar",
       "title": "Scientist",
@@ -241,6 +251,16 @@
         {
           "name": "Suppressive Fire",
           "gameEffect": "During Operator Sikora's next ranged attack, the target cannot dodge."
+        }
+      ]
+    },
+    "2R31": {
+      "name": "Gaspar",
+      "title": "Sage Among the Shadows",
+      "abilities": [
+        {
+          "name": "Song of the Weave",
+          "gameEffect": "Place a rank 1 or 2 hostile cog within 2\" of Gaspar, in contact with a terrain feature or an edge of the Block. Then activate it as if you had priority."
         }
       ]
     },
@@ -830,6 +850,42 @@
         {
           "name": "Mood Stabiliser",
           "gameEffect": "Remove 2 Darkness tokens from the equipped cog or an allied cog within 1\" of it."
+        }
+      ]
+    },
+    "E46": {
+      "name": "Bait",
+      "abilities": [
+        {
+          "name": "Bait",
+          "gameEffect": "When at least one hostile cog must appear as a result of resolving a Mechanism, you may rotate the Artefact card 180° to change the entry position."
+        }
+      ]
+    },
+    "E47": {
+      "name": "Lucky Charm",
+      "abilities": [
+        {
+          "name": "Lucky Charm",
+          "gameEffect": "Immediately before making a stat roll, the equipped cog may use this ability. It gains one additional success on that roll. However, if it rolls at least one 6, discard this equipment after resolving the roll."
+        }
+      ]
+    },
+    "E48": {
+      "name": "Lost Child",
+      "abilities": [
+        {
+          "name": "Lost Child",
+          "gameEffect": "Each cycle, when the first enemy cog targets the equipped cog with an attack, immediately assign that enemy cog a Darkness token."
+        }
+      ]
+    },
+    "E49": {
+      "name": "Talisman",
+      "abilities": [
+        {
+          "name": "Talisman",
+          "gameEffect": "When a hostile cog within 4\" of the equipped cog makes a stat roll, you may have it reroll its dice."
         }
       ]
     }

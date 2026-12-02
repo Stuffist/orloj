@@ -154,6 +154,16 @@
         }
       ]
     },
+    "1R32": {
+      "name": "Boyach",
+      "title": "Expert en survie",
+      "abilities": [
+        {
+          "name": "L'enfer est mon terrain de jeu",
+          "gameEffect": "Au début de la phase hostile, Boyach peut réaliser gratuitement une capacité générique."
+        }
+      ]
+    },
     "2R02": {
       "name": "Kubik Oktobar",
       "title": "Scientifique",
@@ -241,6 +251,16 @@
         {
           "name": "Tir de suppression",
           "gameEffect": "Lors de la prochaine attaque à distance de l'Opérateur Sikora, sa cible ne pourra pas réaliser d'esquive."
+        }
+      ]
+    },
+    "2R31": {
+      "name": "Gaspar",
+      "title": "Sage parmi les ombres",
+      "abilities": [
+        {
+          "name": "Chant du dédale",
+          "gameEffect": "Placez un rouage hostile de rang 1 ou 2 à 2\" de Gaspar au contact d'un décor ou d'un bord de Bloc. Puis activez-le."
         }
       ]
     },
@@ -830,6 +850,42 @@
         {
           "name": "Thymorégulateur",
           "gameEffect": "Retirez 2 pions de Noirceur au rouage équipé ou à un rouage allié à 1\" de lui."
+        }
+      ]
+    },
+    "E46": {
+      "name": "Appâts",
+      "abilities": [
+        {
+          "name": "Appâts",
+          "gameEffect": "Lorsqu'au moins un rouage hostile doit apparaître du fait d'un Mécanisme, vous pouvez pivoter la carte Artefact de 180° pour changer la position d'entrée."
+        }
+      ]
+    },
+    "E47": {
+      "name": "Porte-bonheur",
+      "abilities": [
+        {
+          "name": "Porte-bonheur",
+          "gameEffect": "Juste avant de réaliser un jet de caractéristique, le rouage équipé peut utiliser cette capacité. Il gagne une réussite supplémentaire pour ce jet. Cependant, s'il obtient au moins un 6, il devra défausser cet équipement une fois ce jet résolu."
+        }
+      ]
+    },
+    "E48": {
+      "name": "Enfant perdu",
+      "abilities": [
+        {
+          "name": "Enfant perdu",
+          "gameEffect": "À chaque cycle, le premier rouage adverse qui cible le rouage équipé avec une attaque reçoit immédiatement un pion de Noirceur."
+        }
+      ]
+    },
+    "E49": {
+      "name": "Talisman",
+      "abilities": [
+        {
+          "name": "Talisman",
+          "gameEffect": "Lorsqu'un rouage hostile à 4\" du rouage équipé effectue un jet de caractéristique, vous pouvez lui faire relancer son jet de dés."
         }
       ]
     }
