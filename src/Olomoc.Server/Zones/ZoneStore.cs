@@ -68,14 +68,6 @@ public sealed class ZoneGameStore(IDbContextFactory<OlomocDb> factory)
             .ToDictionaryAsync(x => x.Key, x => x.Count);
     }
 
-    /// <summary>The games of a zone (statistics), or of all zones (null).</summary>
-    public async Task<List<StoredZoneGame>> AllAsync(string? zone)
-    {
-        await using var db = await factory.CreateDbContextAsync();
-        var rows = await db.ZoneGames.AsNoTracking().Where(g => zone == null || g.ZoneCode == zone).ToListAsync();
-        return rows.Select(Read).OfType<StoredZoneGame>().ToList();
-    }
-
     /// <summary>Codes of the zones of each game id, for the overall statistics.</summary>
     public async Task<List<(string Zone, StoredZoneGame Game)>> AllWithZoneAsync()
     {

@@ -139,35 +139,27 @@ public static class AdminEndpoints
         return Results.Json(new TournamentCreated(Code(code), token), TournamentJson.Options);
     }
 
-    private static async Task<IResult> SetStats(string code, StatsRequest body, HttpContext ctx, TournamentStore store, StatsArchive stats,
-        TournamentZoneSync zone, AdminAudit audit)
+    private static async Task<IResult> SetStats(string code, StatsRequest body, HttpContext ctx, TournamentStore store,
+        TournamentFollowUp followUp, AdminAudit audit)
     {
         var name = await store.UpdateAsync(code, t =>
         {
             t.ExcludeFromStats = body.Exclude;
-            stats.Update(t, DateTimeOffset.UtcNow);
             return (true, t.Name);
         });
         if (name is null) return NotFound();
-        await zone.SyncAsync(code);
+        await followUp.ChangedAsync(code);
         await audit.LogAsync(AdminName(ctx), body.Exclude ? "excludeStats" : "includeStats", Code(code), name);
         return Results.NoContent();
     }
 
     /// <summary>Like a deletion by the organizer: the tournament, its statistics archive, its games in its zone.</summary>
-    private static async Task<IResult> DeleteTournament(string code, HttpContext ctx, TournamentStore store, StatsArchive stats,
-        TournamentZoneSync sync, AdminAudit audit)
+    private static async Task<IResult> DeleteTournament(string code, HttpContext ctx, TournamentStore store, TournamentFollowUp followUp,
+        AdminAudit audit)
     {
-        string? zone = null;
-        var name = await store.DeleteAsync(code, t =>
-        {
-            stats.Remove(t.Code);
-            zone = t.Zone;
-            return (true, t.Name);
-        });
-        if (name is null) return NotFound();
-        await sync.RemoveAsync(code, zone);
-        await audit.LogAsync(AdminName(ctx), "deleteTournament", Code(code), name);
+        if (await store.DeleteAsync(code, t => (true, t)) is not { } deleted) return NotFound();
+        await followUp.DeletedAsync(deleted.Code, deleted.Zone);
+        await audit.LogAsync(AdminName(ctx), "deleteTournament", deleted.Code, deleted.Name);
         return Results.NoContent();
     }
 

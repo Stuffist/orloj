@@ -10,7 +10,7 @@ namespace Olomoc.Server.Zones;
 /// demand, kept in memory, computed again after each change of a zone's games (or of a zone). After
 /// a reset of the statistics (<see cref="StatsReset"/>), only the games entered afterwards count,
 /// dominances included (the zone keeps its games). Those of a period (<see cref="StatsPeriod"/>):
-/// on demand.
+/// on demand, from the games kept in memory.
 /// </summary>
 public sealed class ZoneStats(ZoneGameStore games, ZoneStore zones, SiteSettingsStore settings)
 {
@@ -34,7 +34,7 @@ public sealed class ZoneStats(ZoneGameStore games, ZoneStore zones, SiteSettings
         var since = Since;
         if (_zones.TryGetValue(code, out var cached)) return cached;
         var version = _version;
-        var list = (await games.AllAsync(code)).Where(g => StatsReset.Counts(g.CreatedAt, since)).Select(g => g.Game.ToStatGame()).ToList();
+        var list = (await GamesAsync(since)).Where(x => x.Zone == code).Select(x => x.Game.Game.ToStatGame()).ToList();
         var stats = StatsView.OfGames(1, list) with { Since = since };
         if (version == _version) _zones[code] = stats;
         return stats;
@@ -77,11 +77,27 @@ public sealed class ZoneStats(ZoneGameStore games, ZoneStore zones, SiteSettings
 
     private Outside? _outside;
 
-    // The games of the visible zones entered since the reset.
+    // Every zone's games entered since the reset, and those of the visible zones: read once, kept
+    // until a change (a period, a zone's statistics: filtered in memory).
+    private List<(string Zone, StoredZoneGame Game)>? _games, _counted;
+
+    private async Task<List<(string Zone, StoredZoneGame Game)>> GamesAsync(DateTimeOffset? since)
+    {
+        if (_games is { } cached) return cached;
+        var version = _version;
+        var list = (await games.AllWithZoneAsync()).Where(x => StatsReset.Counts(x.Game.CreatedAt, since)).ToList();
+        if (version == _version) _games = list;
+        return list;
+    }
+
     private async Task<List<(string Zone, StoredZoneGame Game)>> CountedAsync(DateTimeOffset? since)
     {
-        var counted = (await zones.ListAsync()).Where(z => !z.Hidden).Select(z => z.Code).ToHashSet();
-        return (await games.AllWithZoneAsync()).Where(x => counted.Contains(x.Zone) && StatsReset.Counts(x.Game.CreatedAt, since)).ToList();
+        if (_counted is { } cached) return cached;
+        var version = _version;
+        var visible = (await zones.ListAsync()).Where(z => !z.Hidden).Select(z => z.Code).ToHashSet();
+        var list = (await GamesAsync(since)).Where(x => visible.Contains(x.Zone)).ToList();
+        if (version == _version) _counted = list;
+        return list;
     }
 
     public async Task<Dominance> DominanceAsync(Zone zone)
@@ -94,8 +110,7 @@ public sealed class ZoneStats(ZoneGameStore games, ZoneStore zones, SiteSettings
     {
         Interlocked.Increment(ref _version);
         _zones.TryRemove(code, out _);
-        _all = null;
-        _outside = null;
+        Forget();
     }
 
     // The statistics were reset (or the reset cancelled): everything computed again.
@@ -104,7 +119,14 @@ public sealed class ZoneStats(ZoneGameStore games, ZoneStore zones, SiteSettings
         Interlocked.Increment(ref _version);
         _since = since;
         _zones.Clear();
+        Forget();
+    }
+
+    private void Forget()
+    {
         _all = null;
         _outside = null;
+        _games = null;
+        _counted = null;
     }
 }

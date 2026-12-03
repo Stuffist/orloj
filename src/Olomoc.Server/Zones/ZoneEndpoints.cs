@@ -98,13 +98,13 @@ public static class ZoneEndpoints
         var count = Math.Clamp(take ?? PageSize, 1, PageSize);
         var page = await games.PageAsync(z.Code, before, count + 1);
         var open = z.StatusOn(Today) == ZoneStatus.Open;
-        var photosOn = settings.Current.BlockPhotos;
+        var withPhoto = settings.Current.BlockPhotos ? photos.WithPhoto(z.Code) : [];
         // Games copied from tournaments: their name, while the tournament exists (purged after 90 days).
         var names = new Dictionary<string, string?>();
         foreach (var t in page.Select(g => g.TournamentCode).OfType<string>().Distinct())
             names[t] = (await tournaments.LoadAsync(t))?.Name;
         var views = page.Take(count).Select(g => new ZoneGameView(g.Id, g.Game, g.CreatedAt, access.CanEdit(z, g, open, null),
-            g.TournamentCode, g.TournamentCode is { } t ? names[t] : null, photosOn && photos.Find(z.Code, g.Id) is not null, g.OnlineCode is not null)).ToList();
+            g.TournamentCode, g.TournamentCode is { } t ? names[t] : null, withPhoto.Contains(g.Id), g.OnlineCode is not null)).ToList();
         return Results.Json(new ZoneGamesPage(views, page.Count > count ? views[^1].Id : null, await games.CountAsync(z.Code)),
             TournamentJson.Options);
     }

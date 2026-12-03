@@ -39,13 +39,6 @@ public class DocumentStore<T> where T : class, IStoredDocument, new()
     /// <summary>Maximum number of documents of this kind.</summary>
     public int MaxDocuments => _maxDocuments;
 
-    /// <summary>Codes of the stored documents.</summary>
-    public IEnumerable<string> Codes()
-    {
-        using var db = _db.CreateDbContext();
-        return db.Documents.Where(d => d.Kind == _kind).Select(d => d.Code).ToList();
-    }
-
     /// <summary>All documents of this kind (admin panel); unreadable ones are skipped.</summary>
     public async Task<List<T>> ListAsync()
     {

@@ -45,23 +45,14 @@ public static class TournamentEndpoints
         write.MapPost("rounds/{round:int}/swap", (string code, int round, SwapRequest body, HttpContext ctx, TournamentStore store) =>
             Organizer(code, ctx, store, t => Done(TournamentRules.SwapPlayers(t, round, body.First, body.Second))));
         // A result: copied into the tournament's zone, if it has one.
-        write.MapPut("rounds/{round:int}/tables/{table:int}", async (string code, int round, int table, ResultRequest body, HttpContext ctx,
-            TournamentStore store, TournamentZoneSync zone) =>
-        {
-            var result = await Organizer(code, ctx, store, t => Done(TournamentRules.SetResult(t, round, table, body.VpA, body.VpB, body.CabalA, body.CabalB, body.First, body.End), status: 400));
-            if (result is NoContent) await zone.SyncAsync(code);
-            return result;
-        });
+        write.MapPut("rounds/{round:int}/tables/{table:int}", (string code, int round, int table, ResultRequest body, HttpContext ctx,
+            TournamentStore store, TournamentFollowUp followUp) =>
+            Organizer(code, ctx, store, t => Done(TournamentRules.SetResult(t, round, table, body.VpA, body.VpB, body.CabalA, body.CabalB, body.First, body.End), status: 400), followUp));
         write.MapPut("scenarios", (string code, ScenariosRequest body, HttpContext ctx, TournamentStore store) =>
             Organizer(code, ctx, store, t => Done(TournamentRules.SetScenarios(t, body.Scenarios), status: 400)));
         // End of the tournament: anonymous archive for the statistics (if it is counted).
-        write.MapPost("finish", (string code, HttpContext ctx, TournamentStore store, StatsArchive stats) =>
-            Organizer(code, ctx, store, t =>
-            {
-                var result = Done(TournamentRules.Finish(t));
-                if (result.Item1) stats.Update(t, DateTimeOffset.UtcNow);
-                return result;
-            }));
+        write.MapPost("finish", (string code, HttpContext ctx, TournamentStore store, TournamentFollowUp followUp) =>
+            Organizer(code, ctx, store, t => Done(TournamentRules.Finish(t)), followUp));
         // Standings hidden from the players or not, at any time.
         write.MapPut("standings", (string code, StandingsRequest body, HttpContext ctx, TournamentStore store) =>
             Organizer(code, ctx, store, t =>
@@ -70,18 +61,12 @@ public static class TournamentEndpoints
                 return (true, Results.NoContent());
             }));
         // Count the tournament in the statistics or not, at any time (and in its zone).
-        write.MapPut("stats", async (string code, StatsRequest body, HttpContext ctx, TournamentStore store, StatsArchive stats,
-            TournamentZoneSync zone) =>
-        {
-            var result = await Organizer(code, ctx, store, t =>
+        write.MapPut("stats", (string code, StatsRequest body, HttpContext ctx, TournamentStore store, TournamentFollowUp followUp) =>
+            Organizer(code, ctx, store, t =>
             {
                 t.ExcludeFromStats = body.Exclude;
-                stats.Update(t, DateTimeOffset.UtcNow);
                 return (true, Results.NoContent());
-            });
-            if (result is NoContent) await zone.SyncAsync(code);
-            return result;
-        });
+            }, followUp));
 
         // ?from=&to= (yyyy-MM-dd, both optional): the period (StatsPeriod).
         app.MapGet("/api/stats", async (StatsArchive stats, string? from, string? to) =>
@@ -181,17 +166,16 @@ public static class TournamentEndpoints
     private static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;
 
     /// <summary>Deletion by the organizer: the tournament, its statistics archive and its games in its zone.</summary>
-    private static async Task<IResult> Delete(string code, HttpContext ctx, TournamentStore store, StatsArchive stats, TournamentZoneSync sync)
+    private static async Task<IResult> Delete(string code, HttpContext ctx, TournamentStore store, TournamentFollowUp followUp)
     {
-        string? zone = null;
+        Tournament? deleted = null;
         var result = await store.DeleteAsync(code, t =>
         {
             if (!IsOrganizer(ctx, t)) return (false, Forbidden());
-            stats.Remove(t.Code);
-            zone = t.Zone;
+            deleted = t;
             return (true, Results.NoContent());
         });
-        await sync.RemoveAsync(code, zone);
+        if (deleted is not null) await followUp.DeletedAsync(deleted.Code, deleted.Zone);
         return result ?? NotFound();
     }
 
@@ -292,8 +276,21 @@ public static class TournamentEndpoints
     }
 
     // Operation reserved to the organizer, saved if it succeeds.
-    private static async Task<IResult> Organizer(string code, HttpContext ctx, TournamentStore store, Func<Tournament, (bool, IResult)> action) =>
-        await store.UpdateAsync(code, t => IsOrganizer(ctx, t) ? action(t) : (false, Forbidden())) ?? NotFound();
+    // With followUp: the statistics archive and the zone brought up to date once the change is saved.
+    private static async Task<IResult> Organizer(string code, HttpContext ctx, TournamentStore store, Func<Tournament, (bool, IResult)> action,
+        TournamentFollowUp? followUp = null)
+    {
+        var saved = false;
+        var result = await store.UpdateAsync(code, t =>
+        {
+            if (!IsOrganizer(ctx, t)) return (false, Forbidden());
+            var done = action(t);
+            saved = done.Item1;
+            return done;
+        });
+        if (saved && followUp is not null) await followUp.ChangedAsync(code);
+        return result ?? NotFound();
+    }
 
     private static async Task<IResult> OrganizerAsync<TDep>(string code, HttpContext ctx, TournamentStore store,
         Func<Task<TDep>> dependency, Func<Tournament, TDep, (bool, IResult)> action)

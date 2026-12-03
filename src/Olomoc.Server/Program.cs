@@ -43,6 +43,7 @@ builder.Services.AddSingleton<AllStats>();         // tournaments and zones toge
 builder.Services.AddSingleton(sp => new SiteSettingsStore(dataDirectory, sp.GetRequiredService<ILogger<SiteSettingsStore>>()));
 builder.Services.AddSingleton(new ZonePhotos(dataDirectory));     // photos of the games of the Block (when allowed)
 builder.Services.AddSingleton<TournamentZoneSync>();      // results of the tournaments bound to a zone
+builder.Services.AddSingleton<TournamentFollowUp>();      // after a tournament change: statistics archive, zone
 builder.Services.AddHostedService<TournamentPurge>();
 builder.Services.ConfigureHttpJsonOptions(o => TournamentJson.Configure(o.SerializerOptions));
 
@@ -153,7 +154,7 @@ if (mailSettings.Host is null)
     app.Logger.LogWarning("SMTP_HOST not set: emails written to {Directory} instead of being sent.", Path.Combine(dataDirectory, "mail"));
 
 // Tournaments finished before the statistics existed (or whose archive is missing): archived at startup.
-await app.Services.GetRequiredService<StatsArchive>().BackfillAsync(app.Services.GetRequiredService<TournamentStore>());
+await app.Services.GetRequiredService<StatsArchive>().BackfillAsync();
 // Zones created before the map kept their hexagons: given one, the oldest first.
 await app.Services.GetRequiredService<ZoneStore>().AssignSlotsAsync();
 

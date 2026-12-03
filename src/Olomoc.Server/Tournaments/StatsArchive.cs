@@ -15,59 +15,68 @@ namespace Olomoc.Server.Tournaments;
 /// are computed once, kept in memory, and computed again after each archive added or removed (or a
 /// reset); those of a period (<see cref="StatsPeriod"/>) on demand.
 /// </summary>
-public sealed class StatsArchive(IDbContextFactory<OlomocDb> factory, SiteSettingsStore settings)
+public sealed class StatsArchive(IDbContextFactory<OlomocDb> factory, SiteSettingsStore settings, TournamentStore store)
 {
     public const string Kind = "stats";
 
-    private readonly object _lock = new();
+    private readonly SemaphoreSlim _write = new(1, 1);   // archives written one at a time
+    private readonly object _lock = new();               // the cached figures
     private StatsView? _stats;
 
-    /// <summary>Archives the tournament if it is finished and counted; otherwise removes its archive.</summary>
-    public void Update(Tournament t, DateTimeOffset finishedAt)
+    /// <summary>
+    /// After a change of the tournament: archived from its latest saved state if it is finished and
+    /// counted, otherwise its archive removed. Run after the change is saved (never under its lock).
+    /// </summary>
+    public async Task SyncAsync(string code)
+    {
+        await _write.WaitAsync();
+        try
+        {
+            // Loaded here, one at a time: the last synchronization always sees the last change.
+            if (await store.LoadAsync(code) is { } t) await WriteAsync(t);
+        }
+        finally { _write.Release(); }
+    }
+
+    /// <summary>Tournament deleted: its archive with it.</summary>
+    public async Task RemoveAsync(string code)
+    {
+        await _write.WaitAsync();
+        try { await DeleteAsync(code); }
+        finally { _write.Release(); }
+    }
+
+    private async Task WriteAsync(Tournament t)
     {
         if (t.Phase != TournamentPhase.Finished || t.ExcludeFromStats)
         {
-            Remove(t.Code);
+            await DeleteAsync(t.Code);
             return;
         }
-        var json = JsonSerializer.Serialize(ArchivedTournament.From(t, finishedAt), TournamentJson.Options);
-        lock (_lock)
-        {
-            using var db = factory.CreateDbContext();
-            var now = DateTime.UtcNow;
-            if (db.Documents.Find(Kind, t.Code) is { } row) row.Json = json;
-            else db.Documents.Add(row = new StoredDocumentRow { Kind = Kind, Code = t.Code, CreatedAt = now, Json = json });
-            row.UpdatedAt = now;
-            db.SaveChanges();
-            Forget();
-        }
+        var json = JsonSerializer.Serialize(ArchivedTournament.From(t, t.UpdatedAt), TournamentJson.Options);
+        await using var db = await factory.CreateDbContextAsync();
+        var now = DateTime.UtcNow;
+        if (await db.Documents.FindAsync(Kind, t.Code) is { } row) row.Json = json;
+        else db.Documents.Add(row = new StoredDocumentRow { Kind = Kind, Code = t.Code, CreatedAt = now, Json = json });
+        row.UpdatedAt = now;
+        await db.SaveChangesAsync();
+        Forget();
     }
 
-    public void Remove(string code)
+    private async Task DeleteAsync(string code)
     {
-        lock (_lock)
-        {
-            using var db = factory.CreateDbContext();
-            if (db.Documents.Where(d => d.Kind == Kind && d.Code == code).ExecuteDelete() > 0) Forget();
-        }
-    }
-
-    public bool Contains(string code)
-    {
-        using var db = factory.CreateDbContext();
-        return db.Documents.Any(d => d.Kind == Kind && d.Code == code);
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.Documents.Where(d => d.Kind == Kind && d.Code == code).ExecuteDeleteAsync() > 0) Forget();
     }
 
     /// <summary>Statistics of the archived tournaments that count (since the reset; in the period).</summary>
     public Task<StatsView> StatsAsync(StatsPeriod? period = null)
     {
+        var counted = CountedArchives();
+        if (period is { IsAll: false } p)
+            return Task.FromResult(TournamentStats.Compute(counted.Tournaments.Where(p.Contains)) with { Since = counted.Since });
         lock (_lock)
-        {
-            var counted = LoadCounted();
-            if (period is { IsAll: false } p)
-                return Task.FromResult(TournamentStats.Compute(counted.Tournaments.Where(p.Contains)) with { Since = counted.Since });
             return Task.FromResult(_stats ??= TournamentStats.Compute(counted.Tournaments) with { Since = counted.Since });
-        }
     }
 
     /// <summary>
@@ -106,12 +115,15 @@ public sealed class StatsArchive(IDbContextFactory<OlomocDb> factory, SiteSettin
 
     private Archives? _archives;
 
-    // Under the lock: an archive was added, changed or removed.
+    // An archive was added, changed or removed.
     private void Forget()
     {
-        _stats = null;
-        _archives = null;
-        _counted = null;
+        lock (_lock)
+        {
+            _stats = null;
+            _archives = null;
+            _counted = null;
+        }
     }
 
     // Under the lock.
@@ -125,13 +137,20 @@ public sealed class StatsArchive(IDbContextFactory<OlomocDb> factory, SiteSettin
     }
 
     /// <summary>At startup: archives the finished and counted tournaments that do not have one yet.</summary>
-    public async Task<int> BackfillAsync(TournamentStore store)
+    public async Task<int> BackfillAsync()
     {
+        List<string> missing;
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var archived = db.Documents.Where(d => d.Kind == Kind).Select(d => d.Code);
+            missing = await db.Documents.Where(d => d.Kind == TournamentStore.Kind && !archived.Contains(d.Code))
+                .Select(d => d.Code).ToListAsync();
+        }
         var added = 0;
-        foreach (var code in store.Codes().Where(c => !Contains(c)))
+        foreach (var code in missing)
         {
             if (await store.LoadAsync(code) is not { Phase: TournamentPhase.Finished, ExcludeFromStats: false } t) continue;
-            Update(t, t.UpdatedAt);
+            await WriteAsync(t);
             added++;
         }
         return added;

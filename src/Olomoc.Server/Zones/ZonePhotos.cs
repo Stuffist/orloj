@@ -58,6 +58,11 @@ public sealed class ZonePhotos(string dataDirectory)
         }
     }
 
+    /// <summary>Ids of the zone's games that have a photo (one listing of the folder, for a page of games).</summary>
+    public HashSet<long> WithPhoto(string zone) => Directory.Exists(Folder(zone))
+        ? Directory.EnumerateFiles(Folder(zone)).Select(f => long.TryParse(Path.GetFileNameWithoutExtension(f), out var id) ? id : -1).ToHashSet()
+        : [];
+
     public void DeleteZone(string zone)
     {
         if (Directory.Exists(Folder(zone))) Directory.Delete(Folder(zone), recursive: true);
