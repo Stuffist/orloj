@@ -44,6 +44,7 @@ window.olomocTable = {
         t.point = point;
 
         t.down = e => {
+            t.obstacles = null;                         // the other pieces, read again for this gesture (_clear)
             if (e.button !== undefined && e.button !== 0) return;
             if (e.target.closest("[data-control]")) return;       // a control on a piece: its own click
             const p = point(e);
@@ -315,28 +316,11 @@ window.olomocTable = {
     _clear(t, self, x, y, rotate) {
         const T = window.olomocTable, tolerance = 0.1;
         if (!self.hasAttribute("data-blocked")) return [x, y];
-        const selector = self.hasAttribute("data-radius") ? "[data-obstacle]" : "[data-obstacle=objective]";
-        const obstacles = [...t.svg.querySelectorAll(selector)].filter(el => el !== self)
-            .map(el => { const [ox, oy] = T._at(el); return { x: ox, y: oy, r: +el.getAttribute("data-radius") }; });
-        if (self.hasAttribute("data-radius")) {
-            // A miniature: the objectives and the other miniatures, the templates ([data-capsule]) and the
-            // solid terrain ([data-outline]: one shape per side, and its inside), each one widened by its
-            // radius: the points within R of a segment A–B (A = B: a disc). Grouped per obstacle, in a
-            // circle (skipped at once when far).
+        // The other pieces do not move during a gesture: read once (t.obstacles, reset at pointerdown).
+        if (!t.obstacles || t.obstacles.self !== self) t.obstacles = T._obstacles(t, self);
+        const { obstacles, groups } = t.obstacles;
+        if (groups) {
             const r = +self.getAttribute("data-radius");
-            const groups = obstacles.map(o => T._group([{ ax: o.x, ay: o.y, bx: o.x, by: o.y, R: o.r + r }], null));
-            for (const el of t.svg.querySelectorAll("[data-capsule]")) {
-                const [cx, cy] = T._at(el), c = T._capsule(el, cx, cy, +(el.getAttribute("data-rotate") || 0));
-                groups.push(T._group([{ ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, R: c.R + r }], null));
-            }
-            for (const el of t.svg.querySelectorAll("[data-outline]")) {
-                if (el === self) continue;
-                const [cx, cy] = T._at(el), a = +(el.getAttribute("data-rotate") || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
-                const p = el.getAttribute("data-outline").split(" ").map(s => s.split(",").map(Number))
-                    .map(([px, py]) => ({ x: cx + px * cos - py * sin, y: cy + px * sin + py * cos }));
-                if (p.length < 3) continue;
-                groups.push(T._group(p.map((q, i) => ({ ax: q.x, ay: q.y, bx: p[(i + 1) % p.length].x, by: p[(i + 1) % p.length].y, R: r })), p));
-            }
             const free = ([px, py]) => groups.every(g => T._free(g, px, py, tolerance));
             if (free([x, y])) return [x, y];
             // The places touching one (the closest, on either side), or two (where their outlines
@@ -378,6 +362,33 @@ window.olomocTable = {
             if (!moved) break;
         }
         return [x, y];
+    },
+
+    // What a piece may not overlap: the objectives (and, for a miniature, the other miniatures) as
+    // discs; for a miniature, also as groups: the objectives and the other miniatures, the templates
+    // ([data-capsule]) and the solid terrain ([data-outline]: one shape per side, and its inside), each
+    // one widened by its radius: the points within R of a segment A–B (A = B: a disc). Grouped per
+    // obstacle, in a circle (skipped at once when far).
+    _obstacles(t, self) {
+        const T = window.olomocTable, miniature = self.hasAttribute("data-radius");
+        const obstacles = [...t.svg.querySelectorAll(miniature ? "[data-obstacle]" : "[data-obstacle=objective]")].filter(el => el !== self)
+            .map(el => { const [ox, oy] = T._at(el); return { x: ox, y: oy, r: +el.getAttribute("data-radius") }; });
+        if (!miniature) return { self, obstacles, groups: null };
+        const r = +self.getAttribute("data-radius");
+        const groups = obstacles.map(o => T._group([{ ax: o.x, ay: o.y, bx: o.x, by: o.y, R: o.r + r }], null));
+        for (const el of t.svg.querySelectorAll("[data-capsule]")) {
+            const [cx, cy] = T._at(el), c = T._capsule(el, cx, cy, +(el.getAttribute("data-rotate") || 0));
+            groups.push(T._group([{ ax: c.ax, ay: c.ay, bx: c.bx, by: c.by, R: c.R + r }], null));
+        }
+        for (const el of t.svg.querySelectorAll("[data-outline]")) {
+            if (el === self) continue;
+            const [cx, cy] = T._at(el), a = +(el.getAttribute("data-rotate") || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+            const p = el.getAttribute("data-outline").split(" ").map(s => s.split(",").map(Number))
+                .map(([px, py]) => ({ x: cx + px * cos - py * sin, y: cy + px * sin + py * cos }));
+            if (p.length < 3) continue;
+            groups.push(T._group(p.map((q, i) => ({ ax: q.x, ay: q.y, bx: p[(i + 1) % p.length].x, by: p[(i + 1) % p.length].y, R: r })), p));
+        }
+        return { self, obstacles, groups };
     },
 
     // An obstacle (as TableGeometry.Group): its widened shapes, its polygon (terrain: inside it is not

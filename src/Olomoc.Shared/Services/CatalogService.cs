@@ -40,12 +40,22 @@ public sealed class CatalogService
         _l = l;
     }
 
-    public async Task EnsureLoadedAsync()
-    {
-        if (Loaded) return;
-        Catalog = await _http.GetFromJsonAsync<Catalog>(Assets.Base + "data/olomoc-catalog.json", JsonOpts) ?? new();
-        FactionReference = await _http.GetFromJsonAsync<FactionReference>(Assets.Base + "data/olomoc-factions.json", JsonOpts) ?? new();
+    // One download, whoever asks first (components starting together); a failed one is tried again.
+    private Task? _loading;
 
+    public Task EnsureLoadedAsync()
+    {
+        if (_loading is { IsFaulted: true }) _loading = null;
+        return _loading ??= LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var catalog = await _http.GetFromJsonAsync<Catalog>(Assets.Base + "data/olomoc-catalog.json", JsonOpts) ?? new();
+        var factions = await _http.GetFromJsonAsync<FactionReference>(Assets.Base + "data/olomoc-factions.json", JsonOpts) ?? new();
+        // Everything replaced at once, after both files: never a catalog without its indexes.
+        Catalog = catalog;
+        FactionReference = factions;
         _cogById = Catalog.Cogs.ToDictionary(c => c.Id);
         _equipmentById = Catalog.Equipment.ToDictionary(e => e.Id);
         _factionByCode = FactionReference.Factions.ToDictionary(f => f.Code);
@@ -199,7 +209,7 @@ public sealed class CatalogService
         if (!_factionByCode.ContainsKey(faction) || cogs[slot] is not { } cog || IsMember(cog, faction)) return null;
         var uncovered = UncoveredOutsiders(faction, cogs, equipment).Count;
         if (uncovered == 0) return null;
-        var available = AvailableEquipment(slot, cogs, equipment, faction).Select(e => e.Id).ToHashSet();
+        var available = Equipable(slot, cogs, equipment, faction).Select(e => e.Id).ToHashSet();
         return _recruitCards
             .Where(e => available.Contains(e.Id) && Recruits(e, cog, faction))
             .FirstOrDefault(e =>
@@ -280,7 +290,11 @@ public sealed class CatalogService
     /// card carried elsewhere count; those of the cog itself do not, since the equipment chosen
     /// for it would replace that card.
     /// </summary>
-    public List<Equipment> AvailableEquipment(int slot, IReadOnlyList<Cog?> cogs, IReadOnlyList<Equipment?> equipment, string? faction)
+    public List<Equipment> AvailableEquipment(int slot, IReadOnlyList<Cog?> cogs, IReadOnlyList<Equipment?> equipment, string? faction) =>
+        Equipable(slot, cogs, equipment, faction).OrderBy(e => _l.EquipmentName(e).Text, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    // AvailableEquipment, unsorted (the callers that only need the ids).
+    private IEnumerable<Equipment> Equipable(int slot, IReadOnlyList<Cog?> cogs, IReadOnlyList<Equipment?> equipment, string? faction)
     {
         var cog = cogs[slot]!;
         var union = Enumerable.Range(0, cogs.Count)
@@ -291,9 +305,7 @@ public sealed class CatalogService
         return Catalog.Equipment.Where(e =>
                 (e.IsCogAffiliated      && e.CogId == cog.Id) ||
                 (e.IsFactionAffiliated  && faction is not null && e.Faction == faction) ||
-                (e.IsMinistryAffiliated && union.Contains(e.Ministry!)))
-            .OrderBy(e => _l.EquipmentName(e).Text, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+                (e.IsMinistryAffiliated && union.Contains(e.Ministry!)));
     }
 
     /// <summary>
@@ -306,7 +318,7 @@ public sealed class CatalogService
         if (faction is null && cogs.All(c => c is null)) return null;
         return Enumerable.Range(0, cogs.Count)
             .Where(i => cogs[i] is not null)
-            .SelectMany(i => AvailableEquipment(i, cogs, equipment, faction))
+            .SelectMany(i => Equipable(i, cogs, equipment, faction))
             .Concat(Catalog.Equipment.Where(e => faction is not null && e.Faction == faction))
             .Select(e => e.Id)
             .ToHashSet();

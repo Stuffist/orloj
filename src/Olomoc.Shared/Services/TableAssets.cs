@@ -17,7 +17,12 @@ public sealed class TableAssets(HttpClient http)
 
     private Task? _loading;
 
-    public Task EnsureLoadedAsync() => _loading ??= LoadAsync();
+    // Once, whoever asks first; a failed load (offline) is tried again at the next call.
+    public Task EnsureLoadedAsync()
+    {
+        if (_loading is { IsFaulted: true }) _loading = null;
+        return _loading ??= LoadAsync();
+    }
 
     private async Task LoadAsync()
     {

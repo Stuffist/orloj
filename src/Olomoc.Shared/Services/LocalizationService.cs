@@ -37,7 +37,12 @@ public sealed class LocalizationService
     /// <summary>Raised after a language change, so that components render again.</summary>
     public event Action? Changed;
 
-    public Task EnsureLoadedAsync() => _loading ??= LoadAsync();
+    // Once, whoever asks first; a failed load (offline) is tried again at the next call.
+    public Task EnsureLoadedAsync()
+    {
+        if (_loading is { IsFaulted: true }) _loading = null;
+        return _loading ??= LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -161,6 +166,9 @@ public sealed class LocalizationService
     /// Card texts of every language of the site loaded (otherwise: the current and reference ones).
     /// </summary>
     public bool AllCardsLoaded => Languages.All(lang => _cards.ContainsKey(lang.Code));
+
+    /// <summary>Number of languages whose card texts are loaded (changes what <see cref="AllNames(Cog)"/> gives).</summary>
+    public int CardLanguagesLoaded => _cards.Count;
 
     private Task? _loadingAll;
 

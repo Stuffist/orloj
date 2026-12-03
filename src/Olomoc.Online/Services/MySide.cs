@@ -65,6 +65,7 @@ public sealed class MySide(OnlineConnection online)
     public async Task ChangedAsync(string? note)
     {
         if (Session is null) return;
+        var hadProblems = Problems.Count > 0;
         _pending++;
         Changed?.Invoke();
         await _sending.WaitAsync();
@@ -79,8 +80,10 @@ public sealed class MySide(OnlineConnection online)
             _pending--;
             _sending.Release();
         }
+        // Refused: the server's side taken back (shown again by Apply); otherwise shown again only if
+        // the problems appeared or went away (the change itself is already shown).
         if (Problems.Count > 0 && await hub.GetViewAsync() is { } view) Apply(view, force: true);
-        Changed?.Invoke();
+        else if (Problems.Count > 0 || hadProblems) Changed?.Invoke();
     }
 
     /// <summary>A change through a session method (Bile, VP, hunt…), then sent.</summary>

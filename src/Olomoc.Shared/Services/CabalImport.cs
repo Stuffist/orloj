@@ -42,8 +42,7 @@ public sealed class CabalImport(CatalogService catalog, LocalizationService l, C
         var code = CabalCode.TryRead(trimmed, catalog);
         if (code?.Cabal is { } decoded) return FromCode(decoded, faction);
 
-        var cogsByName = Index(catalog.Catalog.Cogs.Where(c => !c.Scenario), c => l.AllNames(c).DefaultIfEmpty(c.Id).ToArray());
-        var equipmentByName = Index(catalog.Catalog.Equipment, e => l.AllNames(e).DefaultIfEmpty(e.Id).ToArray());
+        var (cogsByName, equipmentByName) = Indexes();
 
         string? name = null;
         var issues = new List<ImportIssue>();
@@ -110,6 +109,20 @@ public sealed class CabalImport(CatalogService catalog, LocalizationService l, C
             if (cogs.TryGetValue(key[..at].TrimEnd(), out cog) && equipment.TryGetValue(key[(at + 1)..].TrimStart(), out item)) return true;
         cog = null;
         return false;
+    }
+
+    // The cards by name, in every loaded language: built again only when the catalog, the language
+    // or the loaded languages change (not at each key typed in the paste sheet).
+    private (Catalog Catalog, string Language, int Loaded, Dictionary<string, Cog> Cogs, Dictionary<string, Equipment> Equipment)? _index;
+
+    private (Dictionary<string, Cog> Cogs, Dictionary<string, Equipment> Equipment) Indexes()
+    {
+        if (_index is { } i && ReferenceEquals(i.Catalog, catalog.Catalog) && i.Language == l.Current && i.Loaded == l.CardLanguagesLoaded)
+            return (i.Cogs, i.Equipment);
+        var cogs = Index(catalog.Catalog.Cogs.Where(c => !c.Scenario), c => l.AllNames(c).DefaultIfEmpty(c.Id).ToArray());
+        var equipment = Index(catalog.Catalog.Equipment, e => l.AllNames(e).DefaultIfEmpty(e.Id).ToArray());
+        _index = (catalog.Catalog, l.Current, l.CardLanguagesLoaded, cogs, equipment);
+        return (cogs, equipment);
     }
 
     private static Dictionary<string, T> Index<T>(IEnumerable<T> items, Func<T, string[]> names)

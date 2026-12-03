@@ -15,7 +15,7 @@
             @for (var i = 0; i < Library.Cabals.Count; i++)
             {
                 var saved = Library.Cabals[i].Cabal;
-                <option value="@i">@(Catalog.IsLegal(saved) ? null : "⚠ ")@saved.Name@(saved.Faction is { } f ? " — " + L.FactionName(f.Code) : "")</option>
+                <option value="@i">@(IsLegal(saved) ? null : "⚠ ")@saved.Name@(saved.Faction is { } f ? " — " + L.FactionName(f.Code) : "")</option>
             }
         </select>
         <a class="btn small" href="@ComposeLink" target="_blank" rel="noopener" title="@L.Ui("pairings.register.compose.title")">
@@ -69,7 +69,26 @@
         return Library.EnsureLoadedAsync();
     }
 
-    private void OnLibraryChanged() => InvokeAsync(StateHasChanged);
+    private void OnLibraryChanged()
+    {
+        _legal.Clear();
+        InvokeAsync(StateHasChanged);
+    }
+
+    // Legality of each saved cabal, kept until the library changes (not checked again at each render).
+    private readonly Dictionary<CabalExport, bool> _legal = new(ReferenceEqualityComparer.Instance);
+
+    private Olomoc.Models.Catalog? _legalIn;     // the card catalog they were checked against (loaded after the first display)
+
+    private bool IsLegal(CabalExport cabal)
+    {
+        if (!ReferenceEquals(_legalIn, Catalog.Catalog))
+        {
+            _legalIn = Catalog.Catalog;
+            _legal.Clear();
+        }
+        return _legal.TryGetValue(cabal, out var legal) ? legal : _legal[cabal] = Catalog.IsLegal(cabal);
+    }
 
     public void Dispose() => Library.Changed -= OnLibraryChanged;
 
