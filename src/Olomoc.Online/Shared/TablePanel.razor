@@ -4,6 +4,8 @@
 @inject TableAssets Files
 @inject IJSRuntime JS
 @inject MySide Side
+@using Point = Olomoc.Solo.Point
+@using LineOfSight = Olomoc.Solo.LineOfSight
 
 @* Table of the game (40 cm mat), played freely as on Vassal: each player moves their cogs and
    equipment tokens, both move the terrain and markers; the server keeps and relays the positions.
@@ -17,6 +19,7 @@
 else
 {
     var board = Files.Manifest.Board(table.Board) ?? Files.Manifest.Boards.FirstOrDefault();
+    var sight = _sight ? Sight(table) : null;
     <section class="panel tb-panel" @ref="_panel">
         <div class="tb-head">
             <h2>@L.Ui("online.table.title")</h2>
@@ -62,6 +65,12 @@ else
                             <button class="btn small" type="button" title="@L.Ui("online.table.auras.clear")" disabled="@(AurasOf(s).Count == 0)"
                                     @onclick="() => SetAurasAsync(s, [])">0</button>
                         </span>
+                    }
+                    @if (Viewer(s))
+                    {
+                        @* The line of sight: a display of one's own, for a spectator too (nothing sent). *@
+                        <button class="btn small @(_sight ? "primary" : null)" type="button" aria-pressed="@_sight" title="@L.Ui("online.table.sight.title")"
+                                @onclick="() => _sight = !_sight">👁 @L.Ui("online.table.sight")</button>
                     }
                     @if (CanPlay)
                     {
@@ -302,6 +311,28 @@ else
                         </g>
                     }
 
+                    @* Line of sight of the selected base (👁): a line to each rouage or hostile it sees (one of
+                       the clear lines, ends on both bases) and a ring round it; the others veiled, ringed in red.
+                       Hidden while a piece moves (js/table.js: tb-moving), drawn again from its drop. *@
+                    @if (sight is not null)
+                    {
+                        <g class="tb-sight" pointer-events="none">
+                            @foreach (var target in sight.Targets)
+                            {
+                                if (target.Line is { } line)
+                                {
+                                    <line class="tb-sight-line" x1="@Num(line.From.X)" y1="@Num(line.From.Y)" x2="@Num(line.To.X)" y2="@Num(line.To.Y)" />
+                                    <circle class="tb-sight-seen" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius + 1.5)" />
+                                }
+                                else
+                                {
+                                    <circle class="tb-sight-veil" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius)" />
+                                    <circle class="tb-sight-hidden" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius + 1.5)" />
+                                }
+                            }
+                        </g>
+                    }
+
                     @* Handles of the selected movement template or terrain, one at each end: above the bases,
                        which never hide them (js/table.js turns the piece and them together). *@
                     @if (SelectedPiece(table) is { } turned && Shown(turned) && Free(turned) && HalfLength(turned) is { } end)
@@ -380,6 +411,10 @@ else
                     {
                         @L.Ui("online.table.ruler.help")
                     }
+                    else if (sight is not null)
+                    {
+                        @L.Ui("online.table.sight.count", sight.Targets.Count(t => t.Line is not null), sight.Targets.Count)
+                    }
                     else
                     {
                         @L.Ui(CanPlay ? "online.table.help" : "online.table.help.watch")
@@ -398,17 +433,22 @@ else
                 {
                     <details class="tb-palette">
                         <summary>@L.Ui("online.table.terrain")</summary>
-                        <div class="tb-items tb-thumbs">
-                            @foreach (var t in Files.Manifest.Terrain)
-                            {
-                                var (tid, tlabel) = (t.Id, TerrainName(t));
-                                <button class="tb-item @(_placing?.Ref == t.Id ? "on" : null)" type="button" title="@TerrainTitle(t)"
-                                        @onclick="() => StartPlacing(new(PieceKind.Terrain, tid, null, tlabel))">
-                                    <img src="@Src(t.Image)" alt="" />
-                                    <span>@tlabel</span>
-                                </button>
-                            }
-                        </div>
+                        @* Obstructing (blocking the lines of sight), then not (the zones among them). *@
+                        @foreach (var obstructing in new[] { true, false })
+                        {
+                            <h4 class="tb-palette-group">@L.Ui(obstructing ? "online.table.terrain.group.obstructing" : "online.table.terrain.group.notObstructing")</h4>
+                            <div class="tb-items tb-thumbs">
+                                @foreach (var t in Files.Manifest.Terrain.Where(t => t.Obstructing == obstructing))
+                                {
+                                    var (tid, tlabel) = (t.Id, TerrainName(t));
+                                    <button class="tb-item @(_placing?.Ref == t.Id ? "on" : null)" type="button" title="@TerrainTitle(t)"
+                                            @onclick="() => StartPlacing(new(PieceKind.Terrain, tid, null, tlabel))">
+                                        <img src="@Src(t.Image)" alt="" />
+                                        <span>@tlabel</span>
+                                    </button>
+                                }
+                            </div>
+                        }
                     </details>
                     <details class="tb-palette">
                         <summary>@L.Ui("online.table.markers")</summary>
@@ -464,7 +504,7 @@ else
     private ElementReference _svg, _panel;
     private DotNetObjectReference<TablePanel>? _self;
     private string? _js;
-    private bool _ruler, _grid;
+    private bool _ruler, _grid, _sight;
     private int? _selected;
     private Placing? _placing;
     private Measure? _measure;
@@ -763,6 +803,56 @@ else
     // A cog out of action on its side's sheet: faded.
     private bool Out(TablePiece p) => p.Kind == PieceKind.Cog && p.Seat is { } seat
         && View.Seats.ElementAtOrDefault(seat)?.State?.Cogs.FirstOrDefault(c => c.CogId == p.Ref)?.OutOfAction == true;
+
+    // ---- Line of sight (👁, rulebook p.9): from any point of a base to any point of another, cut only by obstructing terrain ----
+
+    private sealed record SightOf(IReadOnlyList<SightTarget> Targets);
+
+    /// <summary>A base looked at: its centre, radius, and a clear line to it (null: out of sight).</summary>
+    private sealed record SightTarget(Point At, double Radius, (Point From, Point To)? Line);
+
+    // A base that sees and is seen: a rouage or a hostile, on the Bloc (its centre on the mat), in play.
+    private bool Viewer(TablePiece p)
+    {
+        if (!TableGeometry.IsMiniature(p.Kind, p.Ref) || !Shown(p) || Out(p)) return false;
+        var (x, y, _) = At(p);
+        return x >= 0 && y >= 0 && x <= TableManifest.BoardSize && y <= TableManifest.BoardSize;
+    }
+
+    // The last line of sight drawn, and where the pieces were: measured again only when one moves.
+    private (string Key, SightOf Sight)? _sightDrawn;
+
+    // What the selected base sees: every other rouage (both sides; its own other tokens aside) and hostile.
+    private SightOf? Sight(OnlineTable table)
+    {
+        if (SelectedPiece(table) is not { } viewer || !Viewer(viewer)) return null;
+        var terrain = OnBoard(table)
+            .Where(p => TableGeometry.IsSolid(p.Kind, p.Ref) && Files.Manifest.TerrainOf(p.Ref) is { Obstructing: true }).ToList();
+        var others = OnBoard(table)
+            .Where(p => p.Id != viewer.Id && Viewer(p) && !(p.Kind == PieceKind.Cog && p.Seat == viewer.Seat && p.Ref == viewer.Ref)).ToList();
+        var key = string.Join(';', terrain.Concat(others).Prepend(viewer).Select(p => { var (x, y, r) = At(p); return $"{p.Id},{Num(x)},{Num(y)},{r}"; }));
+        if (_sightDrawn is { } drawn && drawn.Key == key) return drawn.Sight;
+
+        var (vx, vy, _) = At(viewer);
+        var (from, radius) = (new Point(vx, vy), Radius(viewer));
+        var blocking = terrain.Select(p => { var (x, y, r) = At(p); return SightOutline(Files.Manifest.TerrainOf(p.Ref)!, x, y, r); }).ToList();
+        var targets = others.Select(p =>
+        {
+            var (x, y, _) = At(p);
+            var (at, r) = (new Point(x, y), Radius(p));
+            return new SightTarget(at, r, LineOfSight.Witness(from, radius, at, r, blocking));
+        }).ToList();
+        _sightDrawn = (key, new(targets));
+        return _sightDrawn.Value.Sight;
+    }
+
+    // A terrain piece's outline on the mat (its rectangle if it has none).
+    private static IReadOnlyList<Point> SightOutline(TableTerrain t, double x, double y, int rotation)
+    {
+        var (w, h) = (t.Width / 2, t.Height / 2);
+        IReadOnlyList<double[]> outline = t.Outline is { Count: >= 3 } o ? o : [[-w, -h], [w, -h], [w, h], [-w, h]];
+        return TableGeometry.Place(outline, x, y, rotation).Select(q => new Point(q.X, q.Y)).ToList();
+    }
 
     private string Name(TablePiece p) => p.Kind switch
     {

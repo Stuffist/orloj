@@ -1241,6 +1241,12 @@ body {
 .tb-auras text, .tb-ruler text { fill: #f5d76e; font-size: 6px; paint-order: stroke; stroke: #0d1013; stroke-width: 1.5px; }
 .tb-ruler line { stroke: #f5d76e; stroke-width: .8; stroke-dasharray: 4 2; }
 .tb-ruler text { font-size: 9px; font-weight: 700; }
+/* Line of sight (👁): a line to each base seen and a green ring; the others veiled, a red dotted ring */
+.tb-sight-line { stroke: #6fdc8c; stroke-width: .7; stroke-linecap: round; opacity: .85; }
+.tb-sight-seen { fill: none; stroke: #6fdc8c; stroke-width: 1.2; }
+.tb-sight-veil { fill: rgba(13, 16, 19, .55); }
+.tb-sight-hidden { fill: none; stroke: #e0554f; stroke-width: 1; stroke-dasharray: 1.5 1.5; }
+.tb-moving .tb-sight { display: none; }
 .tb-status { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0 0; }
 .tb-items { display: flex; flex-direction: column; gap: .25rem; }
 .tb-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); gap: .3rem; margin-top: .3rem; }
@@ -1320,6 +1326,7 @@ body {
 .tb-cog-gear:disabled { cursor: default; }
 .tb-cog-gear:not(:disabled):hover, .tb-cog-gear.on { color: #f5d76e; }
 .tb-palette summary { cursor: pointer; font-size: .85rem; font-weight: 600; margin-top: .4rem; }
+.tb-palette-group { font-size: .75rem; font-weight: 600; color: var(--muted, #9aa3ad); margin: .45rem 0 0; }
 /* Shared dice roller (DicePanel): action, then the reaction under it */
 .tb-dice { display: flex; flex-direction: column; gap: .35rem; margin-bottom: .4rem; }
 .tb-dice-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: .35rem .45rem; display: flex; flex-direction: column; gap: .3rem; }

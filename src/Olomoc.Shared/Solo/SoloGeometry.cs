@@ -9,8 +9,8 @@ namespace Olomoc.Solo;
 /// aside), the base put anywhere touching it (at most the template's length and the base's size), or the
 /// push template the same way, or a move of at most the base's size; a push: with the push template;
 /// « directly toward »: ending where the distance to the target is the smallest it can be (base contact
-/// if it can); a charge: a move ending engaged with a target in sight; the line of sight blocked by
-/// obstructing terrain.
+/// if it can); a charge: a move ending engaged with a target in sight; the line of sight: from any point
+/// of a base to any point of the other, cut only by obstructing terrain (<see cref="LineOfSight"/>).
 /// </summary>
 public static class SoloGeometry
 {
@@ -49,19 +49,11 @@ public static class SoloGeometry
     // ---- Line of sight ----
 
     /// <summary>
-    /// <paramref name="from"/> sees <paramref name="to"/>: one of three lines between the bases (centre to
-    /// centre, and both sides) crosses no terrain blocking the sight.
+    /// <paramref name="from"/> sees <paramref name="to"/>: a line from any point of its base to any point of
+    /// the other's crosses no terrain blocking the sight (<see cref="LineOfSight"/>).
     /// </summary>
-    public static bool InSight(SoloBoard board, BoardCog from, BoardCog to)
-    {
-        var blocking = board.Terrain.Where(t => t.BlocksSight).ToList();
-        if (blocking.Count == 0) return true;
-        var dir = (to.At - from.At).Unit;
-        var side = new Point(-dir.Y, dir.X);
-        var (rf, rt) = (from.Radius * 0.9, to.Radius * 0.9);
-        (Point, Point)[] lines = [(from.At, to.At), (from.At + side * rf, to.At + side * rt), (from.At - side * rf, to.At - side * rt)];
-        return lines.Any(l => blocking.All(t => !Crosses(l.Item1, l.Item2, t.Outline)));
-    }
+    public static bool InSight(SoloBoard board, BoardCog from, BoardCog to) =>
+        LineOfSight.Sees(from.At, from.Radius, to.At, to.Radius, board.Terrain.Where(t => t.BlocksSight).Select(t => t.Outline));
 
     // ---- Movement ----
 
@@ -358,10 +350,8 @@ public static class SoloGeometry
         return false;
     }
 
-    /// <summary>The segment crosses the polygon (or touches it).</summary>
-    private static bool Crosses(Point a, Point b, IReadOnlyList<Point> polygon) => SegmentPolygon(a, b, polygon) <= 0;
 
-    private static bool Inside(Point p, IReadOnlyList<Point> polygon)
+    internal static bool Inside(Point p, IReadOnlyList<Point> polygon)
     {
         var inside = false;
         for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)

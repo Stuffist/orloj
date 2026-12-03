@@ -68,7 +68,9 @@ foreach (var (name, definition) in slots)
     while (terrain.Any(t => t.Id == id)) id += "b";
     if (Copy(file, "terrain", id) is not { } path) continue;           // same image already imported
     var (w, h) = Size(file);
-    terrain.Add(new TableTerrain(id, type, number, path, Mm(w), Mm(h), !name.Contains("non obstruant", StringComparison.OrdinalIgnoreCase),
+    // Obstructing unless named "non obstruant"; a zone never is (rulebook p.13), whatever its name says.
+    var obstructing = !name.Contains("non obstruant", StringComparison.OrdinalIgnoreCase) && !type.StartsWith("zone-", StringComparison.Ordinal);
+    terrain.Add(new TableTerrain(id, type, number, path, Mm(w), Mm(h), obstructing,
         int.Parse(level.Groups[1].Value), ImageOutline(Bytes(file)!) ?? Outline(definition)));
 }
 

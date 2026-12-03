@@ -210,7 +210,8 @@ The card catalog is **language-neutral**; texts live in per-language packs.
   of Dykovia and Maisel).
 - `src/Olomoc.Shared/wwwroot/data/olomoc-table.json` and `img/table/boards|terrain|markers|tokens|templates/` —
   what can be put on the table of an online game: the 16″ game mats, the terrain (size,
-  obstructing or not, outline: traced by the tool in the image's opaque pixels, the module's own
+  obstructing or not (named « non obstruant » in the module, and never a zone: rulebook p.13),
+  outline: traced by the tool in the image's opaque pixels, the module's own
   outlines being off for some pieces), the markers, the token of each cog and equipment/boon (catalog id,
   base diameter), and the movement templates (length, width). Sizes in mm. Imported from Occicat's Vassal module, with their permission, by
   `tools/VassalImport` (images copied as they are; in the module, 30 px = 1″; the objectives' bases (30 mm) and the push template (25 mm) are set by the tool). With a new
@@ -796,11 +797,11 @@ connection.
     the place of « Révéler la phase » (as under the sides). At the end of the cycle the planning starts
     again and the ministry played is discarded. Activation and propaganda cards from Occicat's HD cards for Vassal.
   - **Wide layout** (online games only: the page takes the whole width): above the mat, the two dice
-    rollers and the **actions of the selected piece** (ranges, padlock, objective colors, magnet,
-    rotation, removal); on the far left, **beside the Block**: the
+    rollers and the **actions of the selected piece** (ranges, line of sight, padlock, objective colors,
+    magnet, rotation, removal); on the far left, **beside the Block**: the
     Artefact (its card drawn with its priority and its effect in the hover text, « Mécanisme »
     and « Remélanger », the discard, how many Indra cards the opponent holds, the hostiles' profiles) and the fallen ministry, once the scenario has its decks; then the **opponent on the left** of the mat, the **player on the right** with
-    the Décors / Marqueurs / Réglettes palettes under their cabal (a spectator: seat 1 left, seat 2
+    the Décors (obstructing, then not) / Marqueurs / Réglettes palettes under their cabal (a spectator: seat 1 left, seat 2
     right). Above each cabal, the player's **state** (`Shared/SideStatus.razor`): presence, name,
     P1, Fiel and VP (a line each, both frames the same height), on the player's own side the Fiel
     tokens clickable and the VP with +/-.
@@ -847,6 +848,14 @@ connection.
     keys 1 to 9 of the top row (or the buttons) toggle a circle of that many inches around the selected
     piece, from the edge of its base, 0 removes them; kept by the server, seen by both players and the
     spectators (either player, any piece but terrain). 1″ grid on demand.
+  - **Line of sight** (👁, an action of a selected rouage or hostile, for the viewer only, spectators
+    too; rulebook p.9): a green line to each other rouage (both sides) and hostile it sees, ringed in
+    green, the others veiled and ringed in red, and the count under the mat. Seen: a straight line from
+    any point of its base to any point of the other's crosses no obstructing terrain (its outline;
+    grazing it does not count); rouages and markers never block, 360°. The line drawn is one of the
+    clear lines found (`Solo/LineOfSight.cs`: centre to centre, the tangents common to both bases, the
+    lines tangent to a base by a corner of the terrain, those by two corners, then a grid on both
+    bases); hidden while a piece moves, drawn again from its drop.
   - **Dice** (`Online/DiceRules.cs`, `Shared/DicePanel.razor`, above the mat): two rollers, the **action** and under it the **reaction** that answers it (dodge, riposte),
     open to both players. 1 to 12 D6 rolled by the server (the same for both, in the log); the
     successes lit at the chosen threshold and counted for each one beside the dice (the frame drawn
@@ -884,7 +893,7 @@ connection.
   connection, creations limited like events (`RATE_CREATE_PER_HOUR`).
 
 Planned next steps: the cards (Ministries, Artifact, planning revealed simultaneously), a ruler
-and a line of sight shared with the opponent (the terrain outlines are in the manifest), dice
+and a line of sight shared with the opponent, dice
 linked to the cogs (characteristic, modifiers) and an opposed attack / reaction flow.
 
 ### Solo against the System
@@ -932,7 +941,7 @@ rows (as a tie's Mécanisme), then « Continuer » / « Arrêter » there while 
   end every 15°; « directly toward » (core rules p.13): ending where the distance to the target is the
   smallest it can be, in base contact if it can (measured exactly round each way of laying the template;
   a cog in a dead end, where no move gets it closer, stops); a charge (2 tokens): a move ending engaged
-  with a target in sight at the start (three lines, obstructing terrain); Influence putride's push: with
+  with a target in sight at the start (the table's line of sight, `Solo/LineOfSight.cs`); Influence putride's push: with
   the push template; Visites: the move ends within one quarter when possible.
 - **Adjustments applied**: Le choix du roi (Darkness token on the target), Influence putride (pushed
   toward the Vermin, push template), Faille quantique drawn (the System's part: the player's cog placed 2″ toward

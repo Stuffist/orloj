@@ -11,6 +11,8 @@
 //   over another ([data-obstacle]), a template ([data-capsule]) or solid terrain ([data-outline]):
 //   it slides around them, touching them; these and the objectives ([data-kept]) stay whole on the
 //   mat, its edges stopping them (the same geometry as TableGeometry, for the other ways to put down);
+//   while a piece moves or turns, the svg has the class tb-moving (the lines of sight, computed by
+//   .NET from the positions, are hidden until the drop);
 // - press on the board: Clicked(x, y) (placing a piece, deselecting); with the ruler, the distance
 //   from the press to the pointer is drawn until the next press;
 // - drag on the board (no ruler): pan; Ctrl+wheel (a touchpad's pinch too) or zoom(): zoom; the wheel
@@ -89,6 +91,7 @@ window.olomocTable = {
                 // Rotation around the centre, towards the pointer (the handle is at the front); a magnetic
                 // template stays against the base it touches.
                 const p = point(e), r = t.turn;
+                svg.classList.add("tb-moving");
                 r.rotate = Math.round(Math.atan2(p.x - r.cx, -(p.y - r.cy)) * 180 / Math.PI) + (r.back ? 180 : 0);
                 [r.x, r.y] = T._clear(t, r.piece, ...T._snapTemplate(t, r.piece, r.cx, r.cy, r.rotate), r.rotate);
                 const transform = `translate(${r.x} ${r.y}) rotate(${r.rotate})`;
@@ -98,6 +101,7 @@ window.olomocTable = {
                 const d = t.drag;
                 if (Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) > 4) d.moved = true;
                 if (!d.moved || !d.movable) return;
+                svg.classList.add("tb-moving");
                 const p = point(e);
                 let x = clamp(p.x + d.dx), y = clamp(p.y + d.dy);
                 d.px = x; d.py = y;                     // before the magnet: turned by the wheel, it snaps again
@@ -119,6 +123,7 @@ window.olomocTable = {
             }
         };
         t.up = e => {
+            svg.classList.remove("tb-moving");
             if (t.turn) {
                 const r = t.turn;
                 t.turn = null;
