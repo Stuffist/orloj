@@ -39,7 +39,7 @@ public static class CardSheet
     public static string ImageFolder(string? language) => language is not null && ImageLanguages.Contains(language) ? $"{language}/" : "";
 
     /// <summary>Image of a card (cog or equipment/boon), from its id, in the language shown.</summary>
-    public static string ImagePath(string id, string? language = null) => $"{Assets.Base}img/cards/{ImageFolder(language)}{id}.jpg";
+    public static string ImagePath(string id, string? language = null) => $"{Assets.Base}img/cards/{ImageFolder(language)}{id}.webp";
 
     /// <summary>Position of a card: column (3 − rank), row (0 cog, 1 equipment), position in mm.</summary>
     public sealed record Cell(int Column, int Row, double XMm, double YMm, string Id);

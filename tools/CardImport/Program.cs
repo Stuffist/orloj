@@ -16,8 +16,8 @@ using SkiaSharp;
 //   the « Sur nos vies » one; the activation card of each cog of the French catalog (R{number}.jpg;
 //   R13_23.jpg: both Robert Kadlec), only in French (no text but a name). The artefacts turned a
 //   quarter left: upright as in the module (the logo's place on the card gives where a hostile comes in);
-// - the front of each cog, equipment and boon of the French catalog, full size, as JPEG, into
-//   img/cards/[{language}/]{id}.jpg (the builder: the card sheet printed, the equipment panel):
+// - the front of each cog, equipment and boon of the French catalog, full size, as WebP, into
+//   img/cards/[{language}/]{id}.webp (the builder: the card sheet printed, the equipment panel):
 //   R{number}_recto.jpg (in English, R24 to R26: R{number}_recto_en.jpg), E{number}.jpg, D{number}.jpg.
 // A card missing in a language: its French image there (listed), so that every path exists.
 
@@ -37,9 +37,9 @@ var offblock = Path.Combine(web, CardDecks.Images.TrimEnd('/'));
 var cardsDir = Path.Combine(web, "img", "cards");
 
 // Widths in px: the small one twice the largest shown (9rem, the column beside the Block), the big
-// one twice the hovered card's (23.4rem), at most the image's own. JPEG of the builder's cards: full
-// size (printed at 300 dpi), quality as the images imported before (about 150 KB each).
-const int SmallWidth = 300, BigWidth = 750, WebpQuality = 80, JpegQuality = 88;
+// one twice the hovered card's (23.4rem), at most the image's own. The builder's cards: full
+// size (printed at 300 dpi), about 80 KB each, half the JPEGs of quality 88 they replace.
+const int SmallWidth = 300, BigWidth = 750, WebpQuality = 80;
 // Bicubic (Mitchell): sharp text without halos when shrinking.
 var sampling = new SKSamplingOptions(SKCubicResampler.Mitchell);
 
@@ -142,7 +142,7 @@ foreach (var id in cogs.Concat(equipment))
 {
     var cog = cogs.Contains(id);
     if (frenchCards.TryGetValue(id, out var frenchSource) && frenchSource is null) left.Add(id);
-    else if (Entry(french, frenchSource ?? (cog ? $"R{Number(id)}_recto.jpg" : $"{id}.jpg")) is { } entry) Jpeg(entry, Path.Combine(cardsDir, id + ".jpg"));
+    else if (Entry(french, frenchSource ?? (cog ? $"R{Number(id)}_recto.jpg" : $"{id}.jpg")) is { } entry) FullSize(entry, Path.Combine(cardsDir, id + ".webp"));
     else missing.Add($"{frenchSource} ({id})");
 }
 Console.WriteLine($"Builder's cards: {count} images, {bytes / 1024} KB (left as they were: {string.Join(", ", left)}).");
@@ -157,10 +157,10 @@ foreach (var language in CardSheet.ImageLanguages)
     {
         var cog = cogs.Contains(id);
         var entry = cog ? Entry(english, $"R{Number(id)}_recto.jpg") ?? Entry(english, $"R{Number(id)}_recto_en.jpg") : Entry(english, $"{id}.jpg");
-        if (entry is not null) Jpeg(entry, Path.Combine(folder, id + ".jpg"));
+        if (entry is not null) FullSize(entry, Path.Combine(folder, id + ".webp"));
         else
         {
-            File.Copy(Path.Combine(cardsDir, id + ".jpg"), Path.Combine(folder, id + ".jpg"), overwrite: true);
+            File.Copy(Path.Combine(cardsDir, id + ".webp"), Path.Combine(folder, id + ".webp"), overwrite: true);
             kept.Add(id);
         }
     }
@@ -198,11 +198,11 @@ void Webp(ZipArchiveEntry entry, string target, bool quarterLeft = false)
     }
 }
 
-// The ZIP's image, full size, as a JPEG file.
-void Jpeg(ZipArchiveEntry entry, string file)
+// The ZIP's image, full size, as a WebP file.
+void FullSize(ZipArchiveEntry entry, string file)
 {
     using var image = Load(entry);
-    using var data = SKImage.FromBitmap(image).Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
+    using var data = SKImage.FromBitmap(image).Encode(SKEncodedImageFormat.Webp, WebpQuality);
     Write(file, data);
 }
 

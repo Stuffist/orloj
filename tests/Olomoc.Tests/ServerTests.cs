@@ -50,7 +50,7 @@ public class ServerTests(TempDataServer factory) : IClassFixture<TempDataServer>
     [InlineData("/_framework/blazor.webassembly.js")]
     [InlineData("/service-worker.js")]
     [InlineData(Assets.Base + "data/olomoc-catalog.json")]
-    [InlineData(Assets.Base + "img/cards/E11.jpg")]
+    [InlineData(Assets.Base + "img/cards/E11.webp")]
     public async Task Served_files(string path) =>
         (await Client().GetAsync(path)).EnsureSuccessStatusCode();
 
