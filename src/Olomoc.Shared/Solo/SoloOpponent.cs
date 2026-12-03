@@ -150,7 +150,7 @@ public sealed class InstinctOpponent : ISoloOpponent
         if (Highest(enemies, me) is not { } aim) return SoloAction.Stop(cogId, "noEnemy");
         if (!SoloLimits.Left(s, cogId, GenericAbility.Advance)) return SoloAction.Stop(cogId, "limits");
         // An advance that cannot get it any closer (in contact already, hemmed in): it does nothing more.
-        var to = SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, SoloGeometry.Advance, s.Quarter);
+        var to = SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, s.Quarter);
         return to is { } end && Point.Distance(end, me.At) >= 1
             ? new(SoloActionKind.Advance, cogId, aim.CogId)
             : SoloAction.Stop(cogId, "blocked");

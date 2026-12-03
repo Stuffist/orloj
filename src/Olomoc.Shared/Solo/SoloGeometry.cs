@@ -4,25 +4,40 @@ namespace Olomoc.Solo;
 
 /// <summary>
 /// Measures of the Block for the System (core rules, as the solo mode needs them): ranges from base edge
-/// to base edge; engaged: in base contact or within the 1″ threat zone; an advance: a path of at most the
-/// movement template's length (3″), neither on nor through terrain (zones aside) nor through another base,
-/// turning round what is in the way; « directly toward »: ending where the distance to the target is the
-/// smallest it can be (base contact if it can); a charge: an advance ending engaged with a target in
-/// sight; the line of sight blocked by obstructing terrain.
+/// to base edge; engaged: in base contact or within the 1″ threat zone; a move (rulebook p.7): the
+/// movement template laid against the base, flat on the Block and on no base, marker nor terrain (zones
+/// aside), the base put anywhere touching it (at most the template's length and the base's size), or the
+/// push template the same way, or a move of at most the base's size; a push: with the push template;
+/// « directly toward »: ending where the distance to the target is the smallest it can be (base contact
+/// if it can); a charge: a move ending engaged with a target in sight; the line of sight blocked by
+/// obstructing terrain.
 /// </summary>
 public static class SoloGeometry
 {
     public const double Inch = TableManifest.MmPerInch;
-    /// <summary>An advance: the movement template's length (75.4 mm, about 3″).</summary>
-    public const double Advance = 75.4;
     /// <summary>The threat zone: engaged within 1″.</summary>
     public const double ThreatZone = Inch;
-    /// <summary>A push: 1″ (the push template).</summary>
-    public const double Push = Inch;
     /// <summary>Slack of the measures (mm): a base put in contact is not "overlapping".</summary>
     public const double Slack = 0.5;
     /// <summary>Step of the search for the furthest free position along a line (mm).</summary>
     private const double Step = 1;
+
+    /// <summary>A movement template: a capsule of <paramref name="Length"/> × <paramref name="Width"/> mm (a disc: both the same).</summary>
+    public readonly record struct Template(double Length, double Width)
+    {
+        /// <summary>Radius of its rounded ends.</summary>
+        public double Half => Width / 2;
+        /// <summary>From the centre of one end to the other's.</summary>
+        public double Axis => Length - Width;
+    }
+
+    /// <summary>The movement template (olomoc-table.json, "move"): a stadium of 75.4 × 31.3 mm.</summary>
+    public static readonly Template MoveTemplate = new(75.4, 31.3);
+    /// <summary>The push template ("push"): a disc of 25 mm.</summary>
+    public static readonly Template PushTemplate = new(25, 25);
+
+    /// <summary>A template laid on the Block: the centres of its two ends (a disc: the same point), their radius.</summary>
+    public readonly record struct Laid(Point A, Point B, double Half);
 
     public static double EdgeDistance(BoardCog a, BoardCog b) => Point.Distance(a.At, b.At) - a.Radius - b.Radius;
 
@@ -76,35 +91,39 @@ public static class SoloGeometry
     }
 
     /// <summary>
-    /// An advance (or any move of a System cog) directly toward a point: of the positions its path reaches
-    /// (<see cref="Reach"/>), the closest to the point, not closer than <paramref name="stopAt"/> from it
-    /// (a target's radius: base contact); within one quarter of the Block first when asked (Visites).
-    /// Null: it cannot get closer.
+    /// A move (an advance, or any move of a System cog) directly toward a point: with the movement template,
+    /// the push template or by the base's size at most, ending as close to the point as it can, not closer
+    /// than <paramref name="stopAt"/> from it (a target's radius: base contact); within one quarter of the
+    /// Block first when asked (Visites). Null: it cannot get closer.
     /// </summary>
-    public static Point? MoveToward(SoloBoard board, BoardCog mover, Point toward, double stopAt, double max, bool quarter)
+    public static Point? MoveToward(SoloBoard board, BoardCog mover, Point toward, double stopAt, bool quarter)
     {
         var start = Point.Distance(mover.At, toward);
-        return Closest(board, mover, toward, stopAt, max, quarter,
+        return Closest(board, mover, toward, stopAt, [MoveTemplate, PushTemplate], small: true, quarter,
             p => start - Point.Distance(p, toward) >= Step && Point.Distance(p, toward) - mover.Radius - stopAt >= -Slack);
     }
 
     /// <summary>
-    /// A charge of <paramref name="mover"/> on <paramref name="target"/>: in sight, an advance directly
-    /// toward it ending engaged, in base contact if it can. Null: impossible.
+    /// A charge of <paramref name="mover"/> on <paramref name="target"/>: in sight, a move directly toward
+    /// it ending engaged, in base contact if it can. Null: impossible.
     /// </summary>
     public static Point? ChargeEnd(SoloBoard board, BoardCog mover, BoardCog target, bool quarter)
     {
         if (!InSight(board, mover, target)) return null;
-        return Closest(board, mover, target.At, target.Radius, Advance, quarter,
+        return Closest(board, mover, target.At, target.Radius, [MoveTemplate, PushTemplate], small: true, quarter,
             p => Point.Distance(p, mover.At) >= Step && Point.Distance(p, target.At) - mover.Radius - target.Radius <= ThreatZone + Slack);
     }
 
     /// <summary>
-    /// A base pushed directly toward a point by <paramref name="length"/> mm at most (Influence putride),
-    /// ending as close as it can, in base contact (<paramref name="stopAt"/>: the radius there) if it can.
+    /// A base pushed directly toward a point (Influence putride): with the push template, ending as close
+    /// as it can, in base contact (<paramref name="stopAt"/>: the radius there) if it can.
     /// </summary>
-    public static Point? PushToward(SoloBoard board, BoardCog pushed, Point toward, double stopAt, double length) =>
-        MoveToward(board, pushed, toward, stopAt, length, false);
+    public static Point? PushToward(SoloBoard board, BoardCog pushed, Point toward, double stopAt)
+    {
+        var start = Point.Distance(pushed.At, toward);
+        return Closest(board, pushed, toward, stopAt, [PushTemplate], small: false, false,
+            p => start - Point.Distance(p, toward) >= Step && Point.Distance(p, toward) - pushed.Radius - stopAt >= -Slack);
+    }
 
     /// <summary>
     /// A base placed straight toward a point by <paramref name="length"/> mm (Faille quantique), stopping in
@@ -117,154 +136,131 @@ public static class SoloGeometry
     public static bool InQuarter(SoloBoard board, Point p, double radius) =>
         Math.Abs(p.X - board.Size / 2) >= radius && Math.Abs(p.Y - board.Size / 2) >= radius;
 
-    /// <summary>Side of the grid of <see cref="Reach"/> (mm).</summary>
-    private const double Cell = 2;
+    // Angles in degrees: the template's axis every 5°; where the base touches its near end, every 15° of
+    // that end's outer half; the positions round its far end, every 30° (the closest to a target is
+    // measured exactly: these are for when it is taken, or out of the quarter asked).
+    private const int AxisStep = 5, ContactStep = 15, OutlineStep = 30;
 
     /// <summary>
-    /// Every position a base can reach by a path of at most <paramref name="max"/> mm, neither on nor through
-    /// terrain nor through another base, turning round them, with the length of its path: an any-angle
-    /// search (Theta*) on a grid of 2 mm. Each cell knows its clearance (how far the base's edge is from
-    /// the nearest obstacle or the Block's edge); a straight path is free when every point of it, 1 mm
-    /// apart at most, has room by the clearance of its cell less its distance to it (a distance cannot
-    /// change faster than the point moves). Measured once per board.
+    /// The ways a template can be laid against the base of <paramref name="mover"/>: its axis every 5°, the
+    /// base touching its near end (a capsule: anywhere on that end's outer half, every 15°); entirely on
+    /// the Block, over no base, objective nor solid terrain (zones aside).
     /// </summary>
-    public static IReadOnlyList<Reached> Reach(SoloBoard board, BoardCog mover, double max)
+    public static IReadOnlyList<Laid> Lay(SoloBoard board, BoardCog mover, Template template) => Layout(board, mover, template).Laid;
+
+    /// <summary>
+    /// The positions a base reaches with a template (<see cref="Lay"/>), the distance moved with each: around
+    /// each way of laying it (its far end every 30°, its sides), free. Measured once per board.
+    /// </summary>
+    public static IReadOnlyList<Reached> Reach(SoloBoard board, BoardCog mover, Template template) => Layout(board, mover, template).Ends;
+
+    private static SoloBoard.Layout Layout(SoloBoard board, BoardCog mover, Template template)
     {
-        if (board.Reachable.TryGetValue((mover.PieceId, max), out var known)) return known;
-        var (start, radius) = (mover.At, mover.Radius);
-        // What the base can meet on its way (a base it already overlaps: it may move away from it).
-        var bases = board.Bases.Where(b => b.PieceId != mover.PieceId
-            && Point.Distance(start, b.At) <= max + radius + b.Radius + Cell
-            && Point.Distance(start, b.At) >= radius + b.Radius - Slack).ToList();
-        // The terrain, each piece in a circle: far from it, the distance to the circle is enough (it is less).
-        var terrain = board.Terrain.Where(t => SegmentPolygon(start, start, t.Outline) <= max + radius + Cell)
-            .Select(t =>
-            {
-                var centre = new Point((t.Outline.Min(p => p.X) + t.Outline.Max(p => p.X)) / 2, (t.Outline.Min(p => p.Y) + t.Outline.Max(p => p.Y)) / 2);
-                return (t.Outline, Centre: centre, Around: t.Outline.Max(p => Point.Distance(p, centre)));
-            }).ToList();
-
-        var n = (int)Math.Ceiling(max / Cell) + 1;
-        var size = 2 * n + 1;
-        Point At(int i, int j) => start + new Point((i - n) * Cell, (j - n) * Cell);
-        // The clearance of a cell, measured the first time it is needed.
-        var room = new double[size, size];
-        for (var i = 0; i < size; i++)
-            for (var j = 0; j < size; j++) room[i, j] = double.NaN;
-        double Room(int i, int j)
+        if (board.Layouts.TryGetValue((mover.PieceId, template), out var known)) return known;
+        var reach = mover.Radius + template.Half;
+        var laid = new List<Laid>();
+        var (from, to) = template.Axis > 0 ? (-90, 90) : (0, 0);
+        for (var angle = 0; angle < 360; angle += AxisStep)
         {
-            if (!double.IsNaN(room[i, j])) return room[i, j];
-            var p = At(i, j);
-            var r = Math.Min(Math.Min(p.X, p.Y), Math.Min(board.Size - p.X, board.Size - p.Y)) - radius;
-            foreach (var b in bases) r = Math.Min(r, Point.Distance(p, b.At) - b.Radius - radius);
-            foreach (var (outline, centre, around) in terrain)
+            var axis = new Point(1, 0).Rotate(angle);
+            for (var contact = from; contact <= to; contact += ContactStep)
             {
-                var far = Point.Distance(p, centre) - around - radius;
-                r = Math.Min(r, far > 2 * Cell ? far : PointPolygon(p, outline) - radius);
-            }
-            return room[i, j] = r;
-        }
-
-        // The base can go straight from a to b: each point of the way has room enough. From a point, the
-        // room it has (its cell's less its distance to it) is free all round: the next point to look at is
-        // that far on (1 mm at least).
-        bool Clear(Point a, Point b)
-        {
-            var length = Point.Distance(a, b);
-            var dir = length < 1e-9 ? new Point(0, 0) : (b - a) * (1 / length);
-            for (var t = 0.0; ; )
-            {
-                var p = a + dir * Math.Min(t, length);
-                var (i, j) = ((int)Math.Round((p.X - start.X) / Cell) + n, (int)Math.Round((p.Y - start.Y) / Cell) + n);
-                if (i < 0 || j < 0 || i >= size || j >= size) return false;
-                var free = Room(i, j) - Point.Distance(p, At(i, j)) + Slack;
-                if (free < 0) return false;
-                if (t >= length) return true;
-                t += Math.Max(free, Cell / 2);
+                var a = mover.At + axis.Rotate(contact) * reach;
+                var l = new Laid(a, a + axis * template.Axis, template.Half);
+                if (CanLay(board, l, mover.PieceId)) laid.Add(l);
             }
         }
-
-        // Lazy Theta*: a cell is reached straight from the parent of the one before (any angle), and that
-        // straight line is checked once, when the cell is taken; blocked, it comes from its best neighbour.
-        var cost = new double[size, size];
-        var parent = new (int I, int J)[size, size];
-        var done = new bool[size, size];
-        for (var i = 0; i < size; i++)
-            for (var j = 0; j < size; j++) cost[i, j] = double.PositiveInfinity;
-        var queue = new PriorityQueue<(int I, int J), double>();
-        var reached = new List<Reached>();
-        cost[n, n] = 0;
-        parent[n, n] = (n, n);
-        queue.Enqueue((n, n), 0);
-        while (queue.TryDequeue(out var c, out var d))
-        {
-            if (done[c.I, c.J] || d > cost[c.I, c.J] + 1e-9) continue;
-            var from = At(c.I, c.J);
-            var up = parent[c.I, c.J];
-            if (up != c && !Clear(At(up.I, up.J), from))
-            {
-                var (best, via) = (double.PositiveInfinity, c);
-                for (var di = -1; di <= 1; di++)
-                    for (var dj = -1; dj <= 1; dj++)
-                    {
-                        var (i, j) = (c.I + di, c.J + dj);
-                        if (i < 0 || j < 0 || i >= size || j >= size || !done[i, j]) continue;
-                        var length = cost[i, j] + Point.Distance(At(i, j), from);
-                        if (length < best && Clear(At(i, j), from)) (best, via) = (length, (i, j));
-                    }
-                cost[c.I, c.J] = best;
-                if (best > max) continue;
-                parent[c.I, c.J] = up = via;
-            }
-            done[c.I, c.J] = true;
-            reached.Add(new(from, cost[c.I, c.J]));
-            var origin = At(up.I, up.J);
-            for (var di = -1; di <= 1; di++)
-                for (var dj = -1; dj <= 1; dj++)
-                {
-                    var (i, j) = (c.I + di, c.J + dj);
-                    if ((di, dj) == (0, 0) || i < 0 || j < 0 || i >= size || j >= size || done[i, j]) continue;
-                    var to = At(i, j);
-                    var length = cost[up.I, up.J] + Point.Distance(origin, to);
-                    // The step to the neighbour must be clear (its cell's clearance among them).
-                    if (length > max || length >= cost[i, j] - 1e-9 || !Clear(from, to)) continue;
-                    cost[i, j] = length;
-                    parent[i, j] = up;
-                    queue.Enqueue((i, j), length);
-                }
-        }
-        return board.Reachable[(mover.PieceId, max)] = reached;
+        var ends = laid.SelectMany(l => Around(l, mover.Radius))
+            .Where(p => FreeAt(board, p, mover.Radius, mover.PieceId))
+            .Select(p => new Reached(p, Point.Distance(mover.At, p))).ToList();
+        return board.Layouts[(mover.PieceId, template)] = new(laid, ends);
     }
 
     /// <summary>
-    /// The position closest to <paramref name="toward"/> among those the base reaches (<see cref="Reach"/>,
-    /// and straight toward it exactly) that <paramref name="keep"/> accepts: within one quarter of the Block
-    /// first if asked and there is one; the closest finished straight toward the point (base contact exactly);
-    /// exactly as close: the shortest path. Null: none.
+    /// The position closest to <paramref name="toward"/> among those the base reaches (with each template
+    /// given: round each way of laying it, and the closest to the point there exactly; with
+    /// <paramref name="small"/>, straight toward it by the base's size at most) that <paramref name="keep"/>
+    /// accepts: within one quarter of the Block first if asked and there is one; exactly as close (base
+    /// contact): the shortest move. Null: none.
     /// </summary>
-    private static Point? Closest(SoloBoard board, BoardCog mover, Point toward, double stopAt, double max, bool quarter, Func<Point, bool> keep)
+    private static Point? Closest(SoloBoard board, BoardCog mover, Point toward, double stopAt, Template[] templates, bool small, bool quarter, Func<Point, bool> keep)
     {
-        // Base contact and the slack of the measures inside it are as close: the shortest path decides.
-        double To(Point p) => Math.Max(Point.Distance(p, toward), mover.Radius + stopAt);
-        var straight = Line(board, mover.At, mover.Radius, mover.PieceId, toward, max, stopAt).Select(p => new Reached(p, Point.Distance(p, mover.At))).ToList();
-        // Nothing in the way all along: no path gets closer than the straight line (unless a quarter is asked).
-        var full = Math.Min(max, Point.Distance(mover.At, toward) - mover.Radius - stopAt);
-        if (full < Step) return null;                                             // in contact already
-        if (straight.Count > 0 && straight[0].Travelled >= full - Step / 2 && (!quarter || InQuarter(board, straight[0].At, mover.Radius)))
-            return keep(straight[0].At) ? straight[0].At : null;
-        var ends = Reach(board, mover, max).Concat(straight).Where(e => keep(e.At)).ToList();
-        var inQuarter = quarter && ends.Any(e => InQuarter(board, e.At, mover.Radius));
-        if (inQuarter) ends = ends.Where(e => InQuarter(board, e.At, mover.Radius)).ToList();
+        var apart = mover.Radius + stopAt;
+        Reached To(Point p) => new(p, Point.Distance(mover.At, p));
+        var ends = new List<Reached>();
+        foreach (var template in templates)
+        {
+            ends.AddRange(Reach(board, mover, template));
+            ends.AddRange(Lay(board, mover, template).SelectMany(l => Nearest(l, mover.Radius, toward, apart))
+                .Where(p => FreeAt(board, p, mover.Radius, mover.PieceId)).Select(To));
+        }
+        if (small) ends.AddRange(Line(board, mover.At, mover.Radius, mover.PieceId, toward, 2 * mover.Radius, stopAt).Take(1).Select(To));
+        ends = ends.Where(e => keep(e.At)).ToList();
+        if (quarter && ends.Any(e => InQuarter(board, e.At, mover.Radius))) ends = ends.Where(e => InQuarter(board, e.At, mover.Radius)).ToList();
         if (ends.Count == 0) return null;
-        // The grid is 2 mm wide: the closest ones finished straight toward the point, with what is left of the move.
-        var best = ends.Min(e => To(e.At));
-        var finished = ends.Where(e => To(e.At) <= best + 2 * Cell).ToList()
-            .SelectMany(e => Line(board, e.At, mover.Radius, mover.PieceId, toward, max - e.Travelled, stopAt).Take(1)
-                .Select(p => new Reached(p, e.Travelled + Point.Distance(e.At, p))))
-            .Where(e => keep(e.At) && (!inQuarter || InQuarter(board, e.At, mover.Radius)));
-        ends.AddRange(finished);
-        best = ends.Min(e => To(e.At));
-        return ends.Where(e => To(e.At) <= best + 1e-6).MinBy(e => e.Travelled).At;
+        // Base contact and the slack of the measures inside it are as close: the shortest move decides.
+        double Gap(Point p) => Math.Max(Point.Distance(p, toward), apart);
+        var best = ends.Min(e => Gap(e.At));
+        return ends.Where(e => Gap(e.At) <= best + 1e-6).MinBy(e => e.Travelled).At;
+    }
+
+    // A template laid flat, entirely on the Block, over no base nor objective (the mover's own aside) nor solid terrain.
+    private static bool CanLay(SoloBoard board, Laid l, int pieceId)
+    {
+        double low = l.Half - Slack, high = board.Size - l.Half + Slack;
+        if (Math.Min(Math.Min(l.A.X, l.A.Y), Math.Min(l.B.X, l.B.Y)) < low || Math.Max(Math.Max(l.A.X, l.A.Y), Math.Max(l.B.X, l.B.Y)) > high) return false;
+        foreach (var b in board.Bases)
+            if (b.PieceId != pieceId && SegmentPoint(l.A, l.B, b.At) < b.Radius + l.Half - Slack) return false;
+        foreach (var t in board.Terrain)
+            if (SegmentPoint(l.A, l.B, t.Centre) - t.Around < l.Half && Near(l.A, l.B, t.Outline, l.Half - Slack)) return false;
+        return true;
+    }
+
+    // Where a base touches a laid template, beyond where it stands: round its far end every 30° and at the
+    // middle of its sides (a disc: all round it).
+    private static IEnumerable<Point> Around(Laid l, double radius)
+    {
+        var r = radius + l.Half;
+        var length = Point.Distance(l.A, l.B);
+        if (length < 1e-9)
+        {
+            for (var angle = 0; angle < 360; angle += OutlineStep) yield return l.A + new Point(r, 0).Rotate(angle);
+            yield break;
+        }
+        var axis = (l.B - l.A) * (1 / length);
+        for (var angle = -90; angle <= 90; angle += OutlineStep) yield return l.B + axis.Rotate(angle) * r;
+        var (middle, side) = ((l.A + l.B) * 0.5, new Point(-axis.Y, axis.X) * r);
+        yield return middle + side;
+        yield return middle - side;
+    }
+
+    // Where a base touching a laid template is closest to a point, its centre not nearer than `apart` to it:
+    // straight from the template toward the point; where that is nearer, the places exactly `apart` away
+    // (round its ends, along its sides).
+    private static IEnumerable<Point> Nearest(Laid l, double radius, Point toward, double apart)
+    {
+        var r = radius + l.Half;
+        var foot = Foot(l.A, l.B, toward);
+        var off = toward - foot;
+        if (off.Length - r >= apart)
+        {
+            yield return foot + off.Unit * r;
+            yield break;
+        }
+        var length = Point.Distance(l.A, l.B);
+        if (length < 1e-9)
+        {
+            foreach (var p in Circles(l.A, r, toward, apart)) yield return p;
+            yield break;
+        }
+        var axis = (l.B - l.A) * (1 / length);
+        foreach (var p in Circles(l.B, r, toward, apart))
+            if ((p - l.B).Dot(axis) >= 0) yield return p;
+        foreach (var p in Circles(l.A, r, toward, apart))
+            if ((p - l.A).Dot(axis) <= 0) yield return p;
+        var side = new Point(-axis.Y, axis.X) * r;
+        foreach (var p in LineCircle(l.A + side, axis, length, toward, apart)) yield return p;
+        foreach (var p in LineCircle(l.A - side, axis, length, toward, apart)) yield return p;
     }
 
     /// <summary>
@@ -273,7 +269,7 @@ public static class SoloGeometry
     /// </summary>
     public static bool Free(SoloBoard board, Point from, Point to, double radius, int pieceId)
     {
-        if (to.X < radius - Slack || to.Y < radius - Slack || to.X > board.Size - radius + Slack || to.Y > board.Size - radius + Slack) return false;
+        if (!OnMat(board, to, radius)) return false;
         foreach (var b in board.Bases)
             if (b.PieceId != pieceId && SegmentPoint(from, to, b.At) < radius + b.Radius - Slack
                 && Point.Distance(from, b.At) >= radius + b.Radius - Slack)      // already touching at the start: may move away
@@ -283,14 +279,55 @@ public static class SoloGeometry
         return true;
     }
 
+    /// <summary>A base can stand at <paramref name="at"/>: on the mat, neither on terrain nor on another base or an objective.</summary>
+    public static bool FreeAt(SoloBoard board, Point at, double radius, int pieceId)
+    {
+        if (!OnMat(board, at, radius)) return false;
+        foreach (var b in board.Bases)
+            if (b.PieceId != pieceId && Point.Distance(at, b.At) < radius + b.Radius - Slack) return false;
+        foreach (var t in board.Terrain)
+            if (Point.Distance(at, t.Centre) - t.Around < radius && Near(at, at, t.Outline, radius - Slack)) return false;
+        return true;
+    }
+
+    private static bool OnMat(SoloBoard board, Point p, double radius) =>
+        p.X >= radius - Slack && p.Y >= radius - Slack && p.X <= board.Size - radius + Slack && p.Y <= board.Size - radius + Slack;
+
     // ---- Primitives ----
 
-    private static double SegmentPoint(Point a, Point b, Point p)
+    // The point of the segment closest to p.
+    private static Point Foot(Point a, Point b, Point p)
     {
         var ab = b - a;
         var len = ab.Dot(ab);
-        var t = len < 1e-9 ? 0 : Math.Clamp((p - a).Dot(ab) / len, 0, 1);
-        return Point.Distance(a + ab * t, p);
+        return len < 1e-9 ? a : a + ab * Math.Clamp((p - a).Dot(ab) / len, 0, 1);
+    }
+
+    private static double SegmentPoint(Point a, Point b, Point p) => Point.Distance(Foot(a, b, p), p);
+
+    // The points of both circles.
+    private static IEnumerable<Point> Circles(Point c1, double r1, Point c2, double r2)
+    {
+        var d = Point.Distance(c1, c2);
+        if (d < 1e-9 || d > r1 + r2 || d < Math.Abs(r1 - r2)) yield break;
+        var a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+        var h = Math.Sqrt(Math.Max(0, r1 * r1 - a * a));
+        var u = (c2 - c1) * (1 / d);
+        var (m, n) = (c1 + u * a, new Point(-u.Y, u.X) * h);
+        yield return m + n;
+        yield return m - n;
+    }
+
+    // The points of the segment from `from`, `length` mm along `dir` (a unit vector), on the circle.
+    private static IEnumerable<Point> LineCircle(Point from, Point dir, double length, Point centre, double radius)
+    {
+        var f = from - centre;
+        var b = f.Dot(dir);
+        var discriminant = b * b - (f.Dot(f) - radius * radius);
+        if (discriminant < 0) yield break;
+        var s = Math.Sqrt(discriminant);
+        foreach (var t in new[] { -b - s, -b + s })
+            if (t >= 0 && t <= length) yield return from + dir * t;
     }
 
     private static double SegmentSegment(Point a, Point b, Point c, Point d) =>
@@ -306,14 +343,19 @@ public static class SoloGeometry
         return min;
     }
 
-    /// <summary>Distance from a point to a polygon (0 inside it).</summary>
-    private static double PointPolygon(Point p, IReadOnlyList<Point> polygon)
+    // The segment comes nearer than `distance` to the polygon (or inside it): edges far from it skipped by their boxes.
+    private static bool Near(Point a, Point b, IReadOnlyList<Point> polygon, double distance)
     {
-        if (Inside(p, polygon)) return 0;
-        var min = double.MaxValue;
+        if (Inside(a, polygon)) return true;
+        var (left, right) = (Math.Min(a.X, b.X) - distance, Math.Max(a.X, b.X) + distance);
+        var (top, bottom) = (Math.Min(a.Y, b.Y) - distance, Math.Max(a.Y, b.Y) + distance);
         for (var i = 0; i < polygon.Count; i++)
-            min = Math.Min(min, SegmentPoint(polygon[i], polygon[(i + 1) % polygon.Count], p));
-        return min;
+        {
+            var (p, q) = (polygon[i], polygon[(i + 1) % polygon.Count]);
+            if (Math.Max(p.X, q.X) < left || Math.Min(p.X, q.X) > right || Math.Max(p.Y, q.Y) < top || Math.Min(p.Y, q.Y) > bottom) continue;
+            if (SegmentSegment(a, b, p, q) < distance) return true;
+        }
+        return false;
     }
 
     /// <summary>The segment crosses the polygon (or touches it).</summary>

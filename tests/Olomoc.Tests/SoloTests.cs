@@ -244,8 +244,8 @@ public class SoloTests
     public async Task Play_AnActivation_AdvancesThenCharges_ThePlayerResolves()
     {
         var (d, g) = await Solo();
-        // 1R01 4.5″ away: out of a charge; an advance (2.97″), then a charge (1.53″ left).
-        Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 100 + 30 + 4.5 * Inch, 200));
+        // 1R01 5.5″ away: out of a charge (a move: the template and the base, 4.15″); an advance, then a charge.
+        Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 100 + 30 + 5.5 * Inch, 200));
         System(g, SoloRules.Hunter).Actions = 3;
         RevealWith(g, d, $"act:{SoloRules.Hunter}");
 
@@ -254,7 +254,7 @@ public class SoloTests
         Assert.Equal(["activation", "advance", "charge"], turn.Steps.Select(s => s.Key));
         Assert.True(turn.Waiting);
         var hunter = Piece(g, 1, SoloRules.Hunter);
-        Assert.Equal(100 + 4.5 * Inch, hunter.X!.Value, 0);           // in base contact
+        Assert.Equal(100 + 5.5 * Inch, hunter.X!.Value, 0);           // in base contact
         Assert.Equal(0, System(g, SoloRules.Hunter).Actions);
         Assert.Equal(SoloRules.Hunter, g.Solo.Attackers["1R01"]);
 
@@ -268,12 +268,12 @@ public class SoloTests
     public async Task Play_AChargeIsAnAdvanceEndingEngaged_AndCosts2Tokens()
     {
         var (d, g) = await Solo();
-        // 3″ away: the template's 2.97″ end 0.8 mm short of contact, engaged all the same.
+        // 3″ away: within a move (the template and the base), in base contact.
         Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 100 + 30 + 3 * Inch, 200));
         RevealWith(g, d, $"act:{SoloRules.Hunter}");
         Assert.Null(SoloRules.Play(g, d.Catalog, Manifest.Value, new Random(1), Now));
         Assert.Equal("charge", g.Solo!.Turn!.Steps[^1].Key);
-        Assert.Equal(100 + SoloGeometry.Advance, Piece(g, 1, SoloRules.Hunter).X!.Value, 1);
+        Assert.Equal(100 + 3 * Inch, Piece(g, 1, SoloRules.Hunter).X!.Value, 0);
         Assert.Equal(2, System(g, SoloRules.Hunter).Actions);
     }
 
@@ -313,24 +313,72 @@ public class SoloTests
 
     // ---- Geometry ----
 
+    // A piece of terrain of the manifest put with its centre at (x, y) mm.
+    private static void Terrain(OnlineGame g, string id, double x, double y) =>
+        g.Table!.Pieces.Add(new TablePiece { Id = g.Table.NextId++, Kind = PieceKind.Terrain, Ref = id, X = x, Y = y });
+
+    // The longest move: the template laid against the base, the base put against its far end.
+    private static double LongestMove(BoardCog cog) => SoloGeometry.MoveTemplate.Length + 2 * cog.Radius;
+
+    // The Hunter at (60, 200) moving toward 1R01 at (350, 200), out of reach.
+    private static Point Advance(OnlineGame g, AppData d, out BoardCog me, out SoloBoard board)
+    {
+        var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
+        (me, board) = (s.Board.Cog(1, SoloRules.Hunter)!, s.Board);
+        var aim = s.Board.Cog(0, "1R01")!;
+        return SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, false)!.Value;
+    }
+
     [Fact]
-    public async Task Advance_StopsInBaseContact_AndGoesRoundTerrain()
+    public async Task Advance_InTheOpen_GoesTheTemplatesLengthAndTheBasesSize()
+    {
+        var (d, g) = await Solo();
+        Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
+        var end = Advance(g, d, out var me, out _);
+        Assert.Equal(60 + LongestMove(me), end.X, 0);
+        Assert.Equal(200, end.Y, 0);
+    }
+
+    [Fact]
+    public async Task Advance_TheTemplateLiesOverAZone_NotOverAnObjective()
+    {
+        var (d, g) = await Solo();
+        // A zone (flat on the mat) right in front: neither the template nor the base mind it.
+        Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
+        Terrain(g, "zone-de-fiel-1", 130, 200);
+        var end = Advance(g, d, out var me, out _);
+        Assert.Equal(60 + LongestMove(me), end.X, 0);
+
+        // An objective there instead: the template is laid off it, the base does not end on it.
+        Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
+        g.Table!.Pieces.Add(new TablePiece { Id = g.Table.NextId++, Kind = PieceKind.Marker, Ref = "objective-p1", X = 130, Y = 200 });
+        end = Advance(g, d, out me, out var board);
+        var objective = Assert.Single(board.Bases, b => b.PieceId != me.PieceId && board.Cogs.All(c => c.PieceId != b.PieceId));
+        Assert.True(Point.Distance(end, objective.At) >= me.Radius + objective.Radius - SoloGeometry.Slack);
+        Assert.All(SoloGeometry.Lay(board, me, SoloGeometry.MoveTemplate), l =>
+            Assert.True(Point.Distance(l.A, objective.At) >= l.Half + objective.Radius - SoloGeometry.Slack
+                        && Point.Distance(l.B, objective.At) >= l.Half + objective.Radius - SoloGeometry.Slack));
+        Assert.True(end.X - 60 > 60);                                                // beside it, still far
+    }
+
+    [Fact]
+    public async Task Advance_StopsInBaseContact_AndNeverEndsOnTerrain()
     {
         var (d, g) = await Solo();
         Only(g, (1, SoloRules.Hunter, 100, 200), (0, "1R01", 100 + 30 + Inch, 200));
         var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
         var me = s.Board.Cog(1, SoloRules.Hunter)!;
-        var end = SoloGeometry.MoveToward(s.Board, me, s.Board.Cog(0, "1R01")!.At, 15, SoloGeometry.Advance, false)!.Value;
+        var end = SoloGeometry.MoveToward(s.Board, me, s.Board.Cog(0, "1R01")!.At, 15, false)!.Value;
         Assert.Equal(100 + Inch, end.X, 0);
 
-        // A generator right in the way: the base does not go through it.
+        // A generator right in the way: the base does not end on it.
         Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
         var generator = Manifest.Value.Terrain.First(t => t.Type == "generateur");
-        g.Table!.Pieces.Add(new TablePiece { Id = g.Table.NextId++, Kind = PieceKind.Terrain, Ref = generator.Id, X = 140, Y = 200 });
+        Terrain(g, generator.Id, 140, 200);
         s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
         me = s.Board.Cog(1, SoloRules.Hunter)!;
-        var moved = SoloGeometry.MoveToward(s.Board, me, s.Board.Cog(0, "1R01")!.At, 15, SoloGeometry.Advance, false);
-        if (moved is { } m) Assert.True(SoloGeometry.Free(s.Board, me.At, m, me.Radius, me.PieceId));
+        var moved = SoloGeometry.MoveToward(s.Board, me, s.Board.Cog(0, "1R01")!.At, 15, false);
+        if (moved is { } m) Assert.True(SoloGeometry.FreeAt(s.Board, m, me.Radius, me.PieceId));
     }
 
     [Fact]
@@ -341,41 +389,32 @@ public class SoloTests
         Only(g, (1, SoloRules.Hunter, Mid - 20, 40), (0, "1R01", Mid - 20, 380));
         var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
         var me = s.Board.Cog(1, SoloRules.Hunter)!;
-        var end = SoloGeometry.MoveToward(s.Board, me, s.Board.Cog(0, "1R01")!.At, 15, SoloGeometry.Advance, s.Quarter)!.Value;
-        Assert.True(SoloGeometry.InQuarter(s.Board, end, me.Radius) || end.Y - 40 >= SoloGeometry.Advance - 1);
+        var end = SoloGeometry.MoveToward(s.Board, me, s.Board.Cog(0, "1R01")!.At, 15, s.Quarter)!.Value;
+        Assert.True(SoloGeometry.InQuarter(s.Board, end, me.Radius));
+        Assert.True(end.Y - 40 > SoloGeometry.MoveTemplate.Length);
     }
 
-    // A piece of terrain of the manifest put with its centre at (x, y) mm.
-    private static void Terrain(OnlineGame g, string id, double x, double y) =>
-        g.Table!.Pieces.Add(new TablePiece { Id = g.Table.NextId++, Kind = PieceKind.Terrain, Ref = id, X = x, Y = y });
-
     [Fact]
-    public async Task Advance_GoesRoundACrate_ToEndAsCloseAsItCan()
+    public async Task Advance_GoesBesideACrate_ToEndAsCloseAsItCan()
     {
         var (d, g) = await Solo();
-        // A crate right in front of the Hunter, its target far behind: going straight, it barely moves.
+        // A crate right in front of the Hunter, its target far behind: the template cannot lie over it.
         Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
         Terrain(g, "caisse-1", 100, 200);
         var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
         var (me, aim) = (s.Board.Cog(1, SoloRules.Hunter)!, s.Board.Cog(0, "1R01")!);
-        var end = SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, SoloGeometry.Advance, false)!.Value;
+        var end = SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, false)!.Value;
 
-        var before = Point.Distance(me.At, aim.At);
-        Assert.True(before - Point.Distance(end, aim.At) > 40);                     // round the crate, well closer
-        Assert.True(Math.Abs(end.Y - 200) > me.Radius);                              // off the straight line
-        Assert.True(Point.Distance(me.At, end) <= SoloGeometry.Advance + SoloGeometry.Slack);
-        Assert.All(s.Board.Terrain, t => Assert.True(SoloGeometry.SegmentPolygon(end, end, t.Outline) >= me.Radius - SoloGeometry.Slack));
-        // No straight move, whatever its direction, ends closer.
-        for (var angle = 0; angle < 360; angle += 5)
-        {
-            var dir = new Point(1, 0).Rotate(angle);
-            foreach (var p in SoloGeometry.Along(s.Board, me.At, me.Radius, me.PieceId, dir, SoloGeometry.Advance))
-                Assert.True(Point.Distance(p, aim.At) >= Point.Distance(end, aim.At) - 1);
-        }
+        Assert.True(Point.Distance(me.At, aim.At) - Point.Distance(end, aim.At) > 40);   // beside the crate, well closer
+        Assert.True(Point.Distance(me.At, end) <= LongestMove(me) + SoloGeometry.Slack);
+        Assert.True(SoloGeometry.FreeAt(s.Board, end, me.Radius, me.PieceId));
+        // Every template laid keeps off the crate.
+        Assert.All(SoloGeometry.Lay(s.Board, me, SoloGeometry.MoveTemplate), l =>
+            Assert.All(s.Board.Terrain, t => Assert.True(SoloGeometry.SegmentPolygon(l.A, l.B, t.Outline) >= l.Half - SoloGeometry.Slack)));
     }
 
     [Fact]
-    public async Task Charge_GoesRoundTerrainThatDoesNotBlockTheSight()
+    public async Task Charge_GoesBesideTerrainThatDoesNotBlockTheSight()
     {
         var (d, g) = await Solo();
         Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 150, 200));
@@ -383,41 +422,43 @@ public class SoloTests
         var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
         var (me, target) = (s.Board.Cog(1, SoloRules.Hunter)!, s.Board.Cog(0, "1R01")!);
         Assert.True(SoloGeometry.InSight(s.Board, me, target));
-        // Straight on, the crate is in the way: no straight advance ends engaged.
-        Assert.DoesNotContain(SoloGeometry.Line(s.Board, me.At, me.Radius, me.PieceId, target.At, SoloGeometry.Advance, target.Radius),
+        // Straight on, the crate is in the way: no straight move ends engaged.
+        Assert.DoesNotContain(SoloGeometry.Line(s.Board, me.At, me.Radius, me.PieceId, target.At, LongestMove(me), target.Radius),
             p => Point.Distance(p, target.At) - me.Radius - target.Radius <= SoloGeometry.ThreatZone);
         var end = SoloGeometry.ChargeEnd(s.Board, me, target, false)!.Value;
         Assert.True(Point.Distance(end, target.At) - me.Radius - target.Radius <= SoloGeometry.ThreatZone + SoloGeometry.Slack);
-        Assert.True(Math.Abs(end.Y - 200) > me.Radius);                              // round the crate
+        Assert.True(SoloGeometry.FreeAt(s.Board, end, me.Radius, me.PieceId));
     }
 
     [Fact]
-    public async Task PutridInfluence_PushesAtMostAnInch_AsCloseAsItCan()
+    public async Task PutridInfluence_PushesWithThePushTemplate_AsCloseAsItCan()
     {
         var (d, g) = await Solo();
         Only(g, (1, SoloRules.Vermin, 100, 100), (0, "1R01", 100 + 30 + 3 * Inch, 100));
         var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
         var (vermin, pushed) = (s.Board.Cog(1, SoloRules.Vermin)!, s.Board.Cog(0, "1R01")!);
-        var end = SoloGeometry.PushToward(s.Board, pushed, vermin.At, vermin.Radius, SoloGeometry.Push)!.Value;
-        Assert.Equal(Point.Distance(pushed.At, vermin.At) - Inch, Point.Distance(end, vermin.At), 0);
+        var end = SoloGeometry.PushToward(s.Board, pushed, vermin.At, vermin.Radius)!.Value;
+        // The push template (25 mm) against the base, the base against its other side.
+        Assert.Equal(Point.Distance(pushed.At, vermin.At) - SoloGeometry.PushTemplate.Length - 2 * pushed.Radius, Point.Distance(end, vermin.At), 0);
     }
 
     [Fact]
-    public async Task Reach_IsQuickEnoughForTheBrowser()
+    public async Task Moves_AreQuickEnoughForTheBrowser()
     {
         var (d, g) = await Solo();
         Only(g, (1, SoloRules.Hunter, 60, 200), (0, "1R01", 350, 200));
         Terrain(g, "caisse-1", 100, 200);
-        IReadOnlyList<Reached> Measure()
+        Point? Measure()
         {
             var s = SoloRules.Situation(g, d.Catalog, Manifest.Value);
-            return SoloGeometry.Reach(s.Board, s.Board.Cog(1, SoloRules.Hunter)!, SoloGeometry.Advance);
+            var (me, aim) = (s.Board.Cog(1, SoloRules.Hunter)!, s.Board.Cog(0, "1R01")!);
+            return SoloGeometry.MoveToward(s.Board, me, aim.At, aim.Radius, false);
         }
         for (var k = 0; k < 10; k++) Measure();
-        // Each time on a new board (nothing kept): about 5 ms in Release here, the browser interprets it
+        // Each time on a new board (nothing kept): a few ms in Release here, the browser interprets it
         // (some tens of ms); a generous bound against a slip.
         var watch = global::System.Diagnostics.Stopwatch.StartNew();
-        for (var k = 0; k < 10; k++) Assert.NotEmpty(Measure());
+        for (var k = 0; k < 10; k++) Assert.NotNull(Measure());
         Assert.True(watch.Elapsed.TotalMilliseconds / 10 < 100, $"{watch.Elapsed.TotalMilliseconds / 10:F1} ms");
     }
 
@@ -485,8 +526,8 @@ public class SoloTests
     public async Task Limits_TwoAdvancesPerPhase_ThenNoCharge()
     {
         var (d, g) = await Solo();
-        // 9″ away: two advances leave it 3″ away, within a charge, but a charge is an advance too.
-        Only(g, (1, SoloRules.Hunter, 50, 200), (0, "1R01", 50 + 30 + 9 * Inch, 200));
+        // 11″ away: two advances (4.15″ each) leave it within a charge, but a charge is an advance too.
+        Only(g, (1, SoloRules.Hunter, 50, 200), (0, "1R01", 50 + 30 + 11 * Inch, 200));
         var turn = PlayHunter(g, d, 4);
         Assert.Equal(["activation", "advance", "advance", "stop.limits"], turn.Steps.Select(s => s.Key));
         Assert.Equal(2, System(g, SoloRules.Hunter).Actions);

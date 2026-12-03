@@ -922,15 +922,18 @@ rows (as a tie's Mécanisme), then « Continuer » / « Arrêter » there while 
   Trame noire no charge (the System's cogs are not hostile). Past a limit, the instinct goes on to its
   next question; an advance that cannot get closer ends the activation (no token spent).
 - **Measures** (`Solo/SoloGeometry.cs`, from the table's positions, bases and terrain outlines):
-  ranges edge to edge; engaged: base contact or within 1″; an advance: a path of at most the movement
-  template (75.4 mm), neither through terrain (zones excepted) nor through a base, turning round them;
-  « directly toward » (core rules p.13): ending where the distance to the target is the smallest it can
-  be, in base contact if it can (an any-angle search on a 2 mm grid, only when the straight line is
-  blocked; a cog in a dead end, where no move gets it closer, stops); a charge (2 tokens): an advance
-  ending engaged with a target in sight at the start (three lines, obstructing terrain); Influence
-  putride's push the same over 1″; Visites: the move ends within one quarter when possible.
+  ranges edge to edge; engaged: base contact or within 1″; a move (rulebook p.7): the movement
+  template (75.4 × 31.3 mm) laid against the base, entirely on the Block, over no base, objective nor
+  terrain (zones excepted), the base put anywhere touching it, on nothing either (at most the template's
+  length plus the base's size: 4.15″ for a 30 mm base); else the push template (25 mm) the same way, or
+  straight by the base's size at most. The template's axis tried every 5°, the base touching its near
+  end every 15°; « directly toward » (core rules p.13): ending where the distance to the target is the
+  smallest it can be, in base contact if it can (measured exactly round each way of laying the template;
+  a cog in a dead end, where no move gets it closer, stops); a charge (2 tokens): a move ending engaged
+  with a target in sight at the start (three lines, obstructing terrain); Influence putride's push: with
+  the push template; Visites: the move ends within one quarter when possible.
 - **Adjustments applied**: Le choix du roi (Darkness token on the target), Influence putride (pushed
-  1″ toward the Vermin), Faille quantique drawn (the System's part: the player's cog placed 2″ toward
+  toward the Vermin, push template), Faille quantique drawn (the System's part: the player's cog placed 2″ toward
   its highest rank cog), Désinformation (the player's unrevealed cards shuffled in place), the
   Anomaly's drift (1D3, 4″, on a button). The hostile phase and the passive reactions stay with the
   player (reminders in the panel).

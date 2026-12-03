@@ -32,15 +32,21 @@ public sealed record BoardCog(int PieceId, int Seat, string CogId, int Rank, Poi
 /// <summary>A position a base can reach, and the length of its path there (mm).</summary>
 public readonly record struct Reached(Point At, double Travelled);
 
-/// <summary>A base in the way of movement (a cog, a hostile): its piece, centre and radius.</summary>
+/// <summary>A base in the way of movement (a cog, a hostile, an objective marker): its piece, centre and radius.</summary>
 public sealed record BoardBase(int PieceId, Point At, double Radius);
 
 /// <summary>A piece of terrain: its outline on the mat (closed polygon), blocking the line of sight or not.</summary>
-public sealed record BoardTerrain(int PieceId, IReadOnlyList<Point> Outline, bool BlocksSight);
+public sealed record BoardTerrain(int PieceId, IReadOnlyList<Point> Outline, bool BlocksSight)
+{
+    /// <summary>The centre of the circle round it (of its bounding box), and its radius: far from it, no need to look closer.</summary>
+    public Point Centre { get; } = Middle(Outline);
+    public double Around { get; } = Outline.Max(p => Point.Distance(p, Middle(Outline)));
+    private static Point Middle(IReadOnlyList<Point> o) => new((o.Min(p => p.X) + o.Max(p => p.X)) / 2, (o.Min(p => p.Y) + o.Max(p => p.Y)) / 2);
+}
 
 /// <summary>
 /// The Block as the System sees it, from the online table: the cogs of both sides (their first token on
-/// the mat), the bases in the way (cogs, hostiles), the terrain. Measures in mm.
+/// the mat), the bases in the way (cogs, hostiles, objectives), the terrain. Measures in mm.
 /// </summary>
 public sealed class SoloBoard
 {
@@ -49,8 +55,11 @@ public sealed class SoloBoard
     public IReadOnlyList<BoardBase> Bases { get; init; } = [];
     public IReadOnlyList<BoardTerrain> Terrain { get; init; } = [];
 
-    /// <summary>The positions a base can reach (<see cref="SoloGeometry.Reach"/>), by piece and length: measured once per board.</summary>
-    internal Dictionary<(int PieceId, double Max), IReadOnlyList<Reached>> Reachable { get; } = new();
+    /// <summary>The ways a template can be laid against a base and the positions reached with it (<see cref="SoloGeometry.Lay"/>, <see cref="SoloGeometry.Reach"/>).</summary>
+    internal sealed record Layout(IReadOnlyList<SoloGeometry.Laid> Laid, IReadOnlyList<Reached> Ends);
+
+    /// <summary>The layouts measured, by piece and template: once per board.</summary>
+    internal Dictionary<(int PieceId, SoloGeometry.Template Template), Layout> Layouts { get; } = new();
 
     public BoardCog? Cog(int seat, string cogId) => Cogs.FirstOrDefault(c => c.Seat == seat && c.CogId == cogId);
 
@@ -75,7 +84,8 @@ public sealed class SoloBoard
                     if (state is not null && !cogs.Any(c => c.Seat == seat && c.CogId == p.Ref))
                         cogs.Add(new(p.Id, seat, p.Ref, state.Rank, at, radius, state));
                     break;
-                case PieceKind.Marker when TableGeometry.IsMiniature(p.Kind, p.Ref) && manifest.Marker(p.Ref) is { } marker:   // a hostile: a base in the way
+                case PieceKind.Marker when (TableGeometry.IsMiniature(p.Kind, p.Ref) || TableGeometry.IsObjective(p.Kind, p.Ref))
+                                       && manifest.Marker(p.Ref) is { } marker:   // a hostile, an objective: in the way
                     bases.Add(new(p.Id, at, marker.Size / 2));
                     break;
                 case PieceKind.Terrain when TableGeometry.IsSolid(p.Kind, p.Ref) && manifest.TerrainOf(p.Ref) is { } t:   // zones: drawn on the mat, neither blocking nor hiding

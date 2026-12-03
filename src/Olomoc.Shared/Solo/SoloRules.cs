@@ -347,7 +347,7 @@ public static class SoloRules
                 }
                 else if (ability.Effect == SoloAbilities.PutridInfluence)
                 {
-                    var moved = MoveTo(g, target.PieceId, target.At, SoloGeometry.PushToward(s.Board, target, me.At, me.Radius, SoloGeometry.Push));
+                    var moved = MoveTo(g, target.PieceId, target.At, SoloGeometry.PushToward(s.Board, target, me.At, me.Radius));
                     Step(turn, "putridInfluence", Cog(a.CogId), Cog(target.CogId), Inches(moved));
                 }
                 break;
@@ -370,7 +370,7 @@ public static class SoloRules
                 break;
 
             case SoloActionKind.Advance when target is not null && state.Actions >= AdvanceCost && SoloLimits.Left(s, a.CogId, GenericAbility.Advance)
-                                             && SoloGeometry.MoveToward(s.Board, me, target.At, target.Radius, SoloGeometry.Advance, s.Quarter) is { } to
+                                             && SoloGeometry.MoveToward(s.Board, me, target.At, target.Radius, s.Quarter) is { } to
                                              && Point.Distance(to, me.At) >= 1:
                 state.Actions -= AdvanceCost;
                 SoloLimits.Count(s, a.CogId, GenericAbility.Advance);
