@@ -8,6 +8,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Olomoc.Server</RootNamespace>
+    <!-- The browser debugging proxy (11 MB, Visual Studio's): only in Debug, not in the image. -->
+    <BlazorWebAssemblyOmitDebugProxyOutput Condition="'$(Configuration)' == 'Release'">true</BlazorWebAssemblyOmitDebugProxyOutput>
   </PropertyGroup>
 
   <ItemGroup>

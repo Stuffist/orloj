@@ -194,8 +194,8 @@ The card catalog is **language-neutral**; texts live in per-language packs.
   (schema `schemas/olomoc-texts.schema.json`).
 - `src/Olomoc.Shared/wwwroot/i18n/<language>/ui.json` — interface labels
   (schema `schemas/olomoc-ui.schema.json`).
-- `src/Olomoc.Shared/wwwroot/img/cards/<id>.jpg` — card images (front), one per cog and
-  equipment/boon, named by their id: 1051 × 744 px, i.e. 300 dpi at actual size (89 × 63 mm);
+- `src/Olomoc.Shared/wwwroot/img/cards/<id>.webp` — card images (front, WebP quality 80), one per
+  cog and equipment/boon, named by their id: 1051 × 744 px, i.e. 300 dpi at actual size (89 × 63 mm);
   the English ones in `img/cards/en/` (shown when the interface is in English; another language: the
   French ones). Imported from Occicat's HD cards for Vassal by `tools/CardImport` (see below; in
   French, R02 to R04 by name, the ZIP numbering them otherwise, and E35 to E39 from its
