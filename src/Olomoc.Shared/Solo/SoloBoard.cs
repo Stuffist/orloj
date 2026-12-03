@@ -49,9 +49,6 @@ public sealed class SoloBoard
     public IReadOnlyList<BoardBase> Bases { get; init; } = [];
     public IReadOnlyList<BoardTerrain> Terrain { get; init; } = [];
 
-    /// <summary>Markers that are hostile cogs (allies of the System, bases in the way).</summary>
-    public static readonly IReadOnlyList<string> HostileMarkers = ["rogue", "parasite", "gargoyle"];
-
     /// <summary>The positions a base can reach (<see cref="SoloGeometry.Reach"/>), by piece and length: measured once per board.</summary>
     internal Dictionary<(int PieceId, double Max), IReadOnlyList<Reached>> Reachable { get; } = new();
 
@@ -78,19 +75,16 @@ public sealed class SoloBoard
                     if (state is not null && !cogs.Any(c => c.Seat == seat && c.CogId == p.Ref))
                         cogs.Add(new(p.Id, seat, p.Ref, state.Rank, at, radius, state));
                     break;
-                case PieceKind.Marker when HostileMarkers.Contains(p.Ref) && manifest.Marker(p.Ref) is { } marker:
+                case PieceKind.Marker when TableGeometry.IsMiniature(p.Kind, p.Ref) && manifest.Marker(p.Ref) is { } marker:   // a hostile: a base in the way
                     bases.Add(new(p.Id, at, marker.Size / 2));
                     break;
-                case PieceKind.Terrain when manifest.TerrainOf(p.Ref) is { } t && !IsZone(t):
+                case PieceKind.Terrain when TableGeometry.IsSolid(p.Kind, p.Ref) && manifest.TerrainOf(p.Ref) is { } t:   // zones: drawn on the mat, neither blocking nor hiding
                     terrain.Add(new(p.Id, Outline(t, at, p.Rotation), t.Obstructing));
                     break;
             }
         }
         return new SoloBoard { Size = TableManifest.BoardSize, Cogs = cogs, Bases = bases, Terrain = terrain };
     }
-
-    /// <summary>Zones (de Fiel, hostile) are areas drawn on the mat: they neither block movement nor the line of sight.</summary>
-    public static bool IsZone(TableTerrain t) => t.Type.StartsWith("zone", StringComparison.Ordinal);
 
     public static double Radius(string cogId, CatalogService catalog, TableManifest manifest) =>
         (manifest.Token(cogId)?.Base ?? catalog.CogById(cogId)?.BaseSize ?? TableManifest.DefaultBase) / 2.0;

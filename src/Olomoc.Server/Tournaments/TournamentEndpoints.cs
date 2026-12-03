@@ -4,6 +4,7 @@ using Olomoc.Server.Zones;
 using Olomoc.Tournaments;
 using Olomoc.Tournaments.Stats;
 using Olomoc.Zones;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Tournaments;
 
@@ -70,11 +71,11 @@ public static class TournamentEndpoints
 
         // ?from=&to= (yyyy-MM-dd, both optional): the period (StatsPeriod).
         app.MapGet("/api/stats", async (StatsArchive stats, string? from, string? to) =>
-                Results.Json(await stats.StatsAsync(Period(from, to)), TournamentJson.Options))
+                Results.Json(await stats.StatsAsync(Period(from, to))))
             .RequireRateLimiting(ReadPolicy);
         // Everything: the tournaments and the Block together (/stats/).
         app.MapGet("/api/stats/all", async (AllStats stats, string? from, string? to) =>
-                Results.Json(await stats.GetAsync(Period(from, to)), TournamentJson.Options))
+                Results.Json(await stats.GetAsync(Period(from, to))))
             .RequireRateLimiting(ReadPolicy);
     }
 
@@ -114,14 +115,14 @@ public static class TournamentEndpoints
             if (NullIfEmpty(body.Password) is { } password) t.OrganizerPasswordHash = Tokens.HashPassword(password);
         });
         return t is null
-            ? Problems(new[] { Problem.Of("storageFull") }, 503)
-            : Results.Json(new TournamentCreated(t.Code, token), TournamentJson.Options, statusCode: 201);
+            ? Fail("storageFull", 503)
+            : Results.Json(new TournamentCreated(t.Code, token), statusCode: 201);
     }
 
     private static async Task<IResult> Get(string code, HttpContext ctx, TournamentStore store)
     {
         if (await store.LoadAsync(code) is not { } t) return NotFound();
-        return Results.Json(View(t, IsOrganizer(ctx, t), PlayerOf(ctx, t)), TournamentJson.Options);
+        return Results.Json(View(t, IsOrganizer(ctx, t), PlayerOf(ctx, t)));
     }
 
     /// <summary>Complete tournament (organizer's backup), without the secrets.</summary>
@@ -133,7 +134,7 @@ public static class TournamentEndpoints
         t.OrganizerPasswordHash = "";
         t.OrganizerSessionHashes.Clear();
         t.Players.ForEach(p => p.TokenHash = "");
-        return Results.Json(t, TournamentJson.Options);
+        return Results.Json(t);
     }
 
     // ---- Organizer access on another device: password ----
@@ -142,12 +143,12 @@ public static class TournamentEndpoints
     private static async Task<IResult> Login(string code, PasswordRequest body, TournamentStore store) =>
         await store.UpdateAsync(code, t =>
         {
-            if (t.OrganizerPasswordHash.Length == 0) return (false, Problems(new[] { Problem.Of("noPassword") }, 409));
-            if (!Tokens.VerifyPassword(body.Password, t.OrganizerPasswordHash)) return (false, Problems(new[] { Problem.Of("wrongPassword") }, 403));
+            if (t.OrganizerPasswordHash.Length == 0) return (false, Fail("noPassword", 409));
+            if (!Tokens.VerifyPassword(body.Password, t.OrganizerPasswordHash)) return (false, Fail("wrongPassword", 403));
             var token = Tokens.New();
             t.OrganizerSessionHashes.Add(Tokens.Hash(token));
             if (t.OrganizerSessionHashes.Count > MaxSessions) t.OrganizerSessionHashes.RemoveAt(0);
-            return (true, Results.Json(new OrganizerLogin(token), TournamentJson.Options));
+            return (true, Results.Json(new OrganizerLogin(token)));
         }) ?? NotFound();
 
     /// <summary>
@@ -157,7 +158,7 @@ public static class TournamentEndpoints
     private static (bool, IResult) SetPassword(Tournament t, string? password, string? currentToken)
     {
         password = NullIfEmpty(password);
-        if (TournamentRules.CheckPassword(password) is { } problem) return (false, Problems(new[] { problem }, 400));
+        if (TournamentRules.CheckPassword(password) is { } problem) return (false, Problems([problem], 400));
         t.OrganizerPasswordHash = password is null ? "" : Tokens.HashPassword(password);
         t.OrganizerSessionHashes.RemoveAll(h => !Tokens.Matches(currentToken, h));
         return (true, Results.NoContent());
@@ -199,7 +200,7 @@ public static class TournamentEndpoints
                 TokenHash = Tokens.Hash(token),
             };
             t.Players.Add(player);
-            return (true, Results.Json(new PlayerRegistered(player.Id, token), TournamentJson.Options, statusCode: 201));
+            return (true, Results.Json(new PlayerRegistered(player.Id, token), statusCode: 201));
         });
         return result ?? NotFound();
     }
@@ -226,7 +227,7 @@ public static class TournamentEndpoints
         {
             if (t.PlayerById(id) is not { } player) return (false, NotFoundPlayer());
             if (!IsOrganizer(ctx, t) && PlayerOf(ctx, t) != player) return (false, Forbidden());
-            if (TournamentRules.CanEditRegistrations(t) is { } problem) return (false, Problems(new[] { problem }, 409));
+            if (TournamentRules.CanEditRegistrations(t) is { } problem) return (false, Problems([problem], 409));
             t.Players.Remove(player);
             return (true, Results.NoContent());
         }) ?? NotFound();
@@ -236,14 +237,13 @@ public static class TournamentEndpoints
 
     // ---- Rounds ----
 
-    private static Task<IResult> PairNext(string code, HttpContext ctx, TournamentStore store, ServerCatalog catalog) =>
-        OrganizerAsync(code, ctx, store, async () => await catalog.GetAsync(), (t, cat) =>
+    private static Task<IResult> PairNext(string code, HttpContext ctx, TournamentStore store) =>
+        Organizer(code, ctx, store, t =>
         {
-            if (TournamentRules.CanPair(t) is { } problem) return (false, Problems(new[] { problem }, 409));
+            if (TournamentRules.CanPair(t) is { } problem) return (false, Problems([problem], 409));
             // Seed drawn every time: undoing then pairing again gives a new draw.
             var outcome = TournamentRules.PairNext(t, RandomNumberGenerator.GetInt32(int.MaxValue));
-            return (true, Results.Json(new PairingSummary(outcome.Round.Number, outcome.Rematches, outcome.Mirrors),
-                TournamentJson.Options, statusCode: 201));
+            return (true, Results.Json(new PairingSummary(outcome.Round.Number, outcome.Rematches, outcome.Mirrors), statusCode: 201));
         });
 
     // ---- Helpers ----
@@ -292,20 +292,10 @@ public static class TournamentEndpoints
         return result ?? NotFound();
     }
 
-    private static async Task<IResult> OrganizerAsync<TDep>(string code, HttpContext ctx, TournamentStore store,
-        Func<Task<TDep>> dependency, Func<Tournament, TDep, (bool, IResult)> action)
-    {
-        var dep = await dependency();
-        return await store.UpdateAsync(code, t => IsOrganizer(ctx, t) ? action(t, dep) : (false, Forbidden())) ?? NotFound();
-    }
-
     private static (bool, IResult) Done(Problem? problem, int status = 409) =>
-        problem is null ? (true, Results.NoContent()) : (false, Problems(new[] { problem }, status));
+        problem is null ? (true, Results.NoContent()) : (false, Problems([problem], status));
 
-    private static IResult Problems(IReadOnlyList<Problem> problems, int status) =>
-        Results.Json(new ProblemList(problems), TournamentJson.Options, statusCode: status);
-
-    private static IResult NotFound() => Problems(new[] { Problem.Of("notFound") }, 404);
-    private static IResult NotFoundPlayer() => Problems(new[] { Problem.Of("unknownPlayer") }, 404);
-    private static IResult Forbidden() => Problems(new[] { Problem.Of("forbidden") }, 403);
+    private static IResult NotFound() => Fail("notFound", 404);
+    private static IResult NotFoundPlayer() => Fail("unknownPlayer", 404);
+    private static IResult Forbidden() => Fail("forbidden", 403);
 }

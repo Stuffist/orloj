@@ -21,7 +21,7 @@ public static class DiceRules
 
     public static Problem? Apply(OnlineGame g, int seat, OnlineCommand c, Random random, DateTimeOffset now)
     {
-        if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
+        if (!OnlineRules.InPlay(g)) return Problem.Of("onlineStep");
         if (c.Text is not { } slot || !Slots.Contains(slot)) return Problem.Of("onlineDice");
         if (c.Threshold is { } t && (t < MinThreshold || t > MaxThreshold)) return Problem.Of("onlineDiceThreshold", MinThreshold.ToString(), MaxThreshold.ToString());
         var dice = g.Dice ??= new();
@@ -55,7 +55,7 @@ public static class DiceRules
         }
     }
 
-    private static List<int> Roll(Random random, int count) => Enumerable.Range(0, count).Select(_ => random.Next(1, 7)).ToList();
+    internal static List<int> Roll(Random random, int count) => Enumerable.Range(0, count).Select(_ => random.Next(1, 7)).ToList();
 
     // "Ana: action, 4 D6: 6 5 2 1 (2 successes at 5+)".
     private static void Log(OnlineGame g, int seat, DateTimeOffset now, string key, string slot, OnlineDiceRoll roll) =>

@@ -135,20 +135,11 @@ public sealed class CabalImport(CatalogService catalog, LocalizationService l, C
     }
 
     /// <summary>Comparison key: uppercase without accents, dashes and apostrophes unified, spaces reduced.</summary>
-    public static string Key(string s)
+    public static string Key(string s) => string.Join(' ', TextFold.Fold(s, ch => ch switch
     {
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s.Normalize(NormalizationForm.FormD))
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
-            sb.Append(ch switch
-            {
-                '–' or '—' or '‐' or '−' => '-',
-                '’' or '‘' or 'ʼ' => '\'',
-                _ when char.IsWhiteSpace(ch) => ' ',
-                _ => char.ToUpperInvariant(ch),
-            });
-        }
-        return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-    }
+        '–' or '—' or '‐' or '−' => '-',
+        '’' or '‘' or 'ʼ' => '\'',
+        _ when char.IsWhiteSpace(ch) => ' ',
+        _ => char.ToUpperInvariant(ch),
+    }).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }

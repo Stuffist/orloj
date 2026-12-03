@@ -20,7 +20,7 @@ public static class DeckRules
 {
     public static Problem? Apply(OnlineGame g, int seat, OnlineCommand c, Random random, DateTimeOffset now)
     {
-        if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
+        if (!OnlineRules.InPlay(g)) return Problem.Of("onlineStep");
         var decks = g.Decks ??= new OnlineDecks();
         return c.Type switch
         {
@@ -113,7 +113,7 @@ public static class DeckRules
         return null;
     }
 
-    private static bool IsRogue(string id) => CardDecks.Artifact(id)?.Hostile == "ROGUE";
+    private static bool IsRogue(string id) => CardDecks.Artifact(id)?.Hostile == CardDecks.Rogue;
 
     // ---- Indra ----
 

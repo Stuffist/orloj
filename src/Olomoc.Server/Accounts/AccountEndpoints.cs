@@ -8,6 +8,7 @@ using Olomoc.Server.Admin;
 using Olomoc.Server.Data;
 using Olomoc.Server.Tournaments;
 using Olomoc.Tournaments;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Accounts;
 
@@ -53,7 +54,7 @@ public static class AccountEndpoints
         var directory = app.MapGroup("/api/accounts").RequireRateLimiting(TournamentEndpoints.ReadPolicy);
         directory.MapGet("search", SearchNames);
         directory.MapGet("{userName}/cabals", async (string userName, UserManager<OlomocUser> users, IDbContextFactory<OlomocDb> factory) =>
-            Results.Json(await CabalSyncEndpoint.PublicAsync(userName, users, factory), TournamentJson.Options));
+            Results.Json(await CabalSyncEndpoint.PublicAsync(userName, users, factory)));
 
         // Admin (admin panel): account roles; temporary password for an account whose email cannot be
         // used for recovery; unlock, sign out, deletion. All logged.
@@ -76,16 +77,16 @@ public static class AccountEndpoints
     private static async Task<IResult> SearchNames(string? q, UserManager<OlomocUser> users)
     {
         var prefix = q?.Trim() ?? "";
-        if (prefix.Length < AccountDirectoryRules.MinPrefix || prefix.Length > 64) return Results.Json(Array.Empty<string>(), TournamentJson.Options);
+        if (prefix.Length < AccountDirectoryRules.MinPrefix || prefix.Length > 64) return Results.Json(Array.Empty<string>());
         var normalized = users.NormalizeName(prefix);
         var names = await users.Users.Where(u => u.NormalizedUserName != null && u.NormalizedUserName.StartsWith(normalized))
             .OrderBy(u => u.NormalizedUserName).Take(AccountDirectoryRules.MaxSuggestions).Select(u => u.UserName!).ToListAsync();
-        return Results.Json(names, TournamentJson.Options);
+        return Results.Json(names);
     }
 
     /// <summary>Session account; 204 without a session.</summary>
     private static async Task<IResult> Me(HttpContext ctx, UserManager<OlomocUser> users) =>
-        await users.GetUserAsync(ctx.User) is { } user ? Results.Json(await View(user, users), TournamentJson.Options) : Results.NoContent();
+        await users.GetUserAsync(ctx.User) is { } user ? Results.Json(await View(user, users)) : Results.NoContent();
 
     private static async Task<IResult> Register(RegisterRequest body, HttpContext ctx, UserManager<OlomocUser> users,
         SignInManager<OlomocUser> signIn, MailQueue mail, IConfiguration config)
@@ -107,7 +108,7 @@ public static class AccountEndpoints
 
         await QueueConfirmationAsync(ctx, user, users, mail, body.Language);
         await signIn.SignInAsync(user, isPersistent: true);
-        return Results.Json(await View(user, users), TournamentJson.Options);
+        return Results.Json(await View(user, users));
     }
 
     private static async Task<IResult> Login(LoginRequest body, UserManager<OlomocUser> users, SignInManager<OlomocUser> signIn)
@@ -120,7 +121,7 @@ public static class AccountEndpoints
         user.LastLoginAt = DateTime.UtcNow;
         await users.UpdateAsync(user);
         await signIn.SignInAsync(user, isPersistent: true);
-        return Results.Json(await View(user, users), TournamentJson.Options);
+        return Results.Json(await View(user, users));
     }
 
     private static async Task<IResult> Logout(SignInManager<OlomocUser> signIn)
@@ -148,12 +149,11 @@ public static class AccountEndpoints
         var reset = await users.ResetPasswordAsync(user, body.Token ?? "", body.Password);
         if (!reset.Succeeded) return Problems(Describe(reset), 400);
 
-        await users.SetLockoutEndDateAsync(user, null);
-        await users.ResetAccessFailedCountAsync(user);
+        await UnlockAsync(users, user);
         user.LastLoginAt = DateTime.UtcNow;
         await users.UpdateAsync(user);
         await signIn.SignInAsync(user, isPersistent: true);
-        return Results.Json(await View(user, users), TournamentJson.Options);
+        return Results.Json(await View(user, users));
     }
 
     private static async Task<IResult> Confirm(ConfirmEmailRequest body, UserManager<OlomocUser> users)
@@ -200,7 +200,7 @@ public static class AccountEndpoints
                 await signIn.RefreshSignInAsync(user);
                 await QueueConfirmationAsync(ctx, user, users, mail, body.Language);
             }
-            return Results.Json(await View(user, users), TournamentJson.Options);
+            return Results.Json(await View(user, users));
         });
 
     private static Task<IResult> SendConfirmation(LanguageRequest body, HttpContext ctx, UserManager<OlomocUser> users, MailQueue mail) =>
@@ -256,7 +256,7 @@ public static class AccountEndpoints
         var list = found.Select(u => new AdminAccount(u.UserName ?? "", roleOf.GetValueOrDefault(u.Id, AccountRole.User),
             Utc(u.CreatedAt), u.LastLoginAt is { } last ? Utc(last) : null, u.EmailConfirmed, u.LockoutEnd > now, cabals.GetValueOrDefault(u.Id)));
         if (!newest) list = list.OrderByDescending(a => a.Role).ThenBy(a => a.UserName, StringComparer.OrdinalIgnoreCase);
-        return Results.Json(list.ToList(), TournamentJson.Options);
+        return Results.Json(list.ToList());
     }
 
     private static DateTimeOffset Utc(DateTime date) => new(DateTime.SpecifyKind(date, DateTimeKind.Utc));
@@ -270,7 +270,7 @@ public static class AccountEndpoints
             if (user.Id == admin.Id) return Fail("ownRole", 400);
             await Roles.SetAsync(users, user, body.Role);
             await audit.LogAsync(admin.UserName!, "role", user.UserName!, body.Role.ToString());
-            return Results.Json(new AccountSummary(user.UserName ?? "", body.Role), TournamentJson.Options);
+            return Results.Json(new AccountSummary(user.UserName ?? "", body.Role));
         });
 
     private static async Task<IResult> AdminReset(string userName, HttpContext ctx, UserManager<OlomocUser> users, AdminAudit audit)
@@ -279,20 +279,24 @@ public static class AccountEndpoints
         var password = TemporaryPasswordText();
         var reset = await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), password);
         if (!reset.Succeeded) return Problems(Describe(reset), 500);
-        await users.SetLockoutEndDateAsync(user, null);
-        await users.ResetAccessFailedCountAsync(user);
+        await UnlockAsync(users, user);
         await audit.LogAsync(AdminEndpoints.AdminName(ctx), "resetPassword", user.UserName!);
-        return Results.Json(new TemporaryPassword(password), TournamentJson.Options);
+        return Results.Json(new TemporaryPassword(password));
     }
 
     /// <summary>Ends the lockout (too many password attempts).</summary>
     private static async Task<IResult> Unlock(string userName, HttpContext ctx, UserManager<OlomocUser> users, AdminAudit audit)
     {
         if (await users.FindByNameAsync(userName) is not { } user) return Fail("unknownUser", 404);
-        await users.SetLockoutEndDateAsync(user, null);
-        await users.ResetAccessFailedCountAsync(user);
+        await UnlockAsync(users, user);
         await audit.LogAsync(AdminEndpoints.AdminName(ctx), "unlock", user.UserName!);
         return Results.NoContent();
+    }
+
+    private static async Task UnlockAsync(UserManager<OlomocUser> users, OlomocUser user)
+    {
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
     }
 
     /// <summary>Closes all sessions of another account (new security stamp).</summary>
@@ -392,11 +396,6 @@ public static class AccountEndpoints
             nameof(IdentityErrorDescriber.InvalidToken) => Problem.Of("invalidLink"),
             _ => Problem.Of("server", e.Code),
         }).DistinctBy(p => p.Key).ToList();
-
-    private static IResult Fail(string key, int status, params string[] args) => Problems(new[] { Problem.Of(key, args) }, status);
-
-    private static IResult Problems(IReadOnlyList<Problem> problems, int status) =>
-        Results.Json(new ProblemList(problems), TournamentJson.Options, statusCode: status);
 }
 
 /// <summary>Email confirmation tokens: their own lifetime (2 days), distinct from password resets (1 hour).</summary>

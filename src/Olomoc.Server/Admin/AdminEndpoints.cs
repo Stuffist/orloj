@@ -10,6 +10,7 @@ using Olomoc.Server.Online;
 using Olomoc.Server.Tournaments;
 using Olomoc.Server.Zones;
 using Olomoc.Tournaments;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Admin;
 
@@ -37,7 +38,7 @@ public static class AdminEndpoints
             Overview(db, tournaments, online, zones, catalog, backup, mail, config, dataDirectory));
         read.MapGet("tournaments", ListTournaments);
         read.MapGet("online", ListOnline);
-        read.MapGet("audit", async (AdminAudit audit) => Results.Json(await audit.RecentAsync(), TournamentJson.Options));
+        read.MapGet("audit", async (AdminAudit audit) => Results.Json(await audit.RecentAsync()));
 
         write.MapPost("tournaments/{code}/organizer-link", NewOrganizerLink);
         write.MapPut("tournaments/{code}/stats", SetStats);
@@ -46,7 +47,7 @@ public static class AdminEndpoints
         write.MapPost("maintenance/backup", Backup);
         write.MapPost("maintenance/purge", Purge);
         // Site settings: photos of the games of the Block (off until the hosting allows files).
-        read.MapGet("settings", (SiteSettingsStore settings) => Results.Json(settings.Current, TournamentJson.Options));
+        read.MapGet("settings", (SiteSettingsStore settings) => Results.Json(settings.Current));
         write.MapPut("settings", async (SiteSettings body, SiteSettingsStore settings, AdminAudit audit, HttpContext ctx) =>
         {
             settings.Set(body with { StatsSince = settings.Current.StatsSince });     // the reset has its own route
@@ -60,14 +61,14 @@ public static class AdminEndpoints
             var now = DateTimeOffset.UtcNow;
             settings.Set(settings.Current with { StatsSince = now });
             await audit.LogAsync(AdminName(ctx), "statsReset", "stats", null);
-            return Results.Json(settings.Current, TournamentJson.Options);
+            return Results.Json(settings.Current);
         });
         write.MapDelete("stats/reset", async (SiteSettingsStore settings, AdminAudit audit, HttpContext ctx) =>
         {
             var since = settings.Current.StatsSince;
             settings.Set(settings.Current with { StatsSince = null });
             await audit.LogAsync(AdminName(ctx), "statsResetCancel", "stats", since?.ToString("yyyy-MM-dd HH:mm 'UTC'"));
-            return Results.Json(settings.Current, TournamentJson.Options);
+            return Results.Json(settings.Current);
         });
     }
 
@@ -111,7 +112,7 @@ public static class AdminEndpoints
             backups.Count > 0 ? new DateTimeOffset(backups[0].LastWriteTimeUtc, TimeSpan.Zero) : null,
             backups.Count,
             mail is not FileMailSender,
-            StartedAt), TournamentJson.Options);
+            StartedAt));
     }
 
     // ---- Tournaments ----
@@ -120,7 +121,7 @@ public static class AdminEndpoints
     private static async Task<IResult> ListTournaments(TournamentStore store) =>
         Results.Json((await store.ListAsync()).OrderByDescending(t => t.UpdatedAt).Select(t => new AdminTournament(
             t.Code, t.Name, t.Date, t.Phase, t.Players.Count, t.Rounds.Count, TournamentRules.PlannedRounds(t), t.OrganizerPasswordHash.Length > 0,
-            t.ExcludeFromStats, t.CreatedAt, t.UpdatedAt)).ToList(), TournamentJson.Options);
+            t.ExcludeFromStats, t.CreatedAt, t.UpdatedAt)).ToList());
 
     /// <summary>
     /// New admin link (for an organizer who lost theirs): the old one stops working; sessions
@@ -136,7 +137,7 @@ public static class AdminEndpoints
         });
         if (name is null) return NotFound();
         await audit.LogAsync(AdminName(ctx), "organizerLink", Code(code), name);
-        return Results.Json(new TournamentCreated(Code(code), token), TournamentJson.Options);
+        return Results.Json(new TournamentCreated(Code(code), token));
     }
 
     private static async Task<IResult> SetStats(string code, StatsRequest body, HttpContext ctx, TournamentStore store,
@@ -167,8 +168,7 @@ public static class AdminEndpoints
 
     private static async Task<IResult> ListOnline(OnlineStore store) =>
         Results.Json((await store.ListAsync()).OrderByDescending(g => g.UpdatedAt).Select(g => new AdminOnlineGame(
-            g.Code, g.Seats.Select(s => s.Name).ToList(), g.Step, g.Cycle, g.Tournament, g.CreatedAt, g.UpdatedAt)).ToList(),
-            TournamentJson.Options);
+            g.Code, g.Seats.Select(s => s.Name).ToList(), g.Step, g.Cycle, g.Tournament, g.CreatedAt, g.UpdatedAt)).ToList());
 
     /// <summary>Deletion; connected clients re-read their view (game not found).</summary>
     private static async Task<IResult> DeleteOnline(string code, HttpContext ctx, OnlineStore store, IHubContext<OnlineHub> hub, AdminAudit audit)
@@ -188,7 +188,7 @@ public static class AdminEndpoints
         var path = await backup.BackupAsync(DateTime.UtcNow, ctx.RequestAborted, overwrite: true);
         var file = new FileInfo(path!);
         await audit.LogAsync(AdminName(ctx), "backup", file.Name);
-        return Results.Json(new BackupResult(file.Name, file.Length), TournamentJson.Options);
+        return Results.Json(new BackupResult(file.Name, file.Length));
     }
 
     /// <summary>Purge now, with the background tasks' rules.</summary>
@@ -201,9 +201,9 @@ public static class AdminEndpoints
             PurgeKind.Online => await OnlinePurge.PurgeAsync(online, results),
             _ => -1,
         };
-        if (removed < 0) return Problems("kind", 400);
+        if (removed < 0) return Fail("kind", 400);
         await audit.LogAsync(AdminName(ctx), body.Kind == PurgeKind.Tournaments ? "purgeTournaments" : "purgeOnline", "", removed.ToString());
-        return Results.Json(new PurgeResult(removed), TournamentJson.Options);
+        return Results.Json(new PurgeResult(removed));
     }
 
     // ---- Helpers ----
@@ -213,8 +213,5 @@ public static class AdminEndpoints
 
     private static string Code(string code) => code.Trim().ToUpperInvariant();
 
-    private static IResult NotFound() => Problems("notFound", 404);
-
-    private static IResult Problems(string key, int status) =>
-        Results.Json(new ProblemList([Problem.Of(key)]), TournamentJson.Options, statusCode: status);
+    private static IResult NotFound() => Fail("notFound", 404);
 }

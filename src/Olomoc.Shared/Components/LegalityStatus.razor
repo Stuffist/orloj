@@ -29,12 +29,5 @@ else
     [Parameter] public int? Cogs { get; set; }
 
     // Cards not found, then the expected size, then legality problems in the cabal's faction.
-    private List<string> Issues()
-    {
-        var resolved = Catalog.Resolve(Cabal);
-        if (resolved.Missing.Count > 0) return new() { L.Ui("pairings.problem.cabalMissing", string.Join(", ", resolved.Missing)) };
-        var issues = Catalog.CheckLegality(resolved.Faction, resolved.Cogs, resolved.Equipment).Issues.Select(L.Describe).ToList();
-        if (Cogs is { } n && TournamentRules.WrongCogCount(resolved.Cogs, n)) issues.Insert(0, L.Ui("pairings.problem.cabalCogs", n));
-        return issues;
-    }
+    private List<string> Issues() => Catalog.Check(Cabal, cogs: Cogs).Select(p => L.Describe(p)).ToList();
 }

@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Olomoc.Online;
+using Olomoc.Services;
 
 // Imports the table's assets from Occicat's Vassal module (a ZIP: buildFile.xml and images/):
 // the 16″ game mats, the terrain of the "Décors" palette, the markers, the token of each cog
@@ -199,7 +200,7 @@ static string TerrainType(string name)
 
 static string Slug(string text)
 {
-    var plain = new string(text.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+    var plain = TextFold.RemoveDiacritics(text);
     return Regex.Replace(plain.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
 }
 

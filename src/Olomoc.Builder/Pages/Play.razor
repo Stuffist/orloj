@@ -183,7 +183,7 @@ else
         L.Changed -= OnLanguageChanged;
         if (_undoKey is { } id)
         {
-            try { await JS.InvokeVoidAsync("olomoc.offUndoKey", id); }
+            try { await JS.InvokeVoidAsync("olomoc.off", id); }
             catch (JSDisconnectedException) { }
         }
         _self?.Dispose();

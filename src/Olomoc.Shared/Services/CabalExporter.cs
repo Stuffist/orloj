@@ -118,21 +118,12 @@ public sealed class CabalExporter
     public static string FileName(string? cabalName, string extension)
     {
         var slug = new StringBuilder();
-        foreach (var ch in RemoveDiacritics(cabalName ?? "").ToLowerInvariant())
+        foreach (var ch in TextFold.RemoveDiacritics(cabalName ?? "").ToLowerInvariant())
             slug.Append(char.IsAsciiLetterOrDigit(ch) ? ch : '-');
         var name = string.Join('-', slug.ToString().Split('-', StringSplitOptions.RemoveEmptyEntries));
         return (name.Length == 0 ? "cabale" : name) + "." + extension;
     }
 
     // Uppercase without accents, like the reference builder: "Opérateur Sikora" -> "OPERATEUR SIKORA".
-    private static string Shout(string s) => RemoveDiacritics(s).ToUpperInvariant();
-
-    private static string RemoveDiacritics(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s.Normalize(NormalizationForm.FormD))
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
-                sb.Append(ch);
-        return sb.ToString().Normalize(NormalizationForm.FormC);
-    }
+    private static string Shout(string s) => TextFold.RemoveDiacritics(s).ToUpperInvariant();
 }

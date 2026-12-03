@@ -2,7 +2,11 @@
 window.olomoc = {
     // Saves a text as a file (download).
     download(fileName, text, type) {
-        const url = URL.createObjectURL(new Blob([text], { type: type || "application/octet-stream" }));
+        window.olomoc._save(new Blob([text], { type: type || "application/octet-stream" }), fileName);
+    },
+
+    _save(blob, fileName) {
+        const url = URL.createObjectURL(blob);
         const link = Object.assign(document.createElement("a"), { href: url, download: fileName });
         document.body.appendChild(link);
         link.click();
@@ -36,13 +40,7 @@ window.olomoc = {
             // Too long: narrowed to the cards' width.
             ctx.fillText(title.text, px((title.left + title.right) / 2), px(title.y), px(title.right - title.left));
         }
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-        const url = URL.createObjectURL(blob);
-        const link = Object.assign(document.createElement("a"), { href: url, download: fileName });
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        window.olomoc._save(await new Promise(resolve => canvas.toBlob(resolve, "image/png")), fileName);
     },
 
     // Small separate window (reused if it is already open under this name), to place next to the
@@ -57,53 +55,47 @@ window.olomoc = {
     // Browser print window (print or "Save as PDF").
     print() { window.print(); },
 
-    // Back on the tab (page visible again): calls the given .NET method.
-    // Returns an identifier for offVisible.
+    // The on… functions call a .NET method on an event and return an identifier for off(id).
+
+    // Back on the tab (page visible again).
     onVisible(dotnetRef, method) {
-        const handler = () => { if (document.visibilityState === "visible") dotnetRef.invokeMethodAsync(method); };
-        document.addEventListener("visibilitychange", handler);
-        window.olomoc._handlers.push(handler);
-        return window.olomoc._handlers.length - 1;
-    },
-    offVisible(id) {
-        const handler = window.olomoc._handlers[id];
-        if (handler) document.removeEventListener("visibilitychange", handler);
-        window.olomoc._handlers[id] = null;
+        return window.olomoc._on(document, "visibilitychange", () => {
+            if (document.visibilityState === "visible") dotnetRef.invokeMethodAsync(method);
+        });
     },
 
-    // localStorage key changed by another window of the site (cabal published by the builder):
-    // calls the given .NET method with the new value. Returns an identifier for offStorage.
+    // localStorage key changed by another window of the site (cabal published by the builder): with
+    // the new value.
     onStorage(dotnetRef, key, method) {
-        const handler = e => { if (e.key === key) dotnetRef.invokeMethodAsync(method, e.newValue); };
-        window.addEventListener("storage", handler);
-        window.olomoc._handlers.push(handler);
-        return window.olomoc._handlers.length - 1;
+        return window.olomoc._on(window, "storage", e => { if (e.key === key) dotnetRef.invokeMethodAsync(method, e.newValue); });
     },
-    offStorage(id) {
-        const handler = window.olomoc._handlers[id];
-        if (handler) window.removeEventListener("storage", handler);
-        window.olomoc._handlers[id] = null;
-    },
-    // Ctrl+Z (⌘Z on a Mac), without Shift nor Alt, outside the text fields (their own undo kept): calls
-    // the given .NET method instead of the browser's. Returns an identifier for offUndoKey.
+
+    // Ctrl+Z (⌘Z on a Mac), without Shift nor Alt, outside the text fields (their own undo kept):
+    // instead of the browser's.
     onUndoKey(dotnetRef, method) {
-        const handler = e => {
+        return window.olomoc._on(document, "keydown", e => {
             if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
             const el = document.activeElement;
             if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
             e.preventDefault();
             dotnetRef.invokeMethodAsync(method);
-        };
-        document.addEventListener("keydown", handler);
-        window.olomoc._handlers.push(handler);
-        return window.olomoc._handlers.length - 1;
+        });
     },
-    offUndoKey(id) {
-        const handler = window.olomoc._handlers[id];
-        if (handler) document.removeEventListener("keydown", handler);
-        window.olomoc._handlers[id] = null;
+
+    off(id) {
+        const h = window.olomoc._handlers.get(id);
+        if (h) h.target.removeEventListener(h.type, h.handler);
+        window.olomoc._handlers.delete(id);
     },
-    _handlers: [],
+
+    _on(target, type, handler) {
+        target.addEventListener(type, handler);
+        const id = ++window.olomoc._last;
+        window.olomoc._handlers.set(id, { target, type, handler });
+        return id;
+    },
+    _handlers: new Map(),
+    _last: 0,
 };
 
 // App usable offline: the site's service worker (/service-worker.js, scope "/").
@@ -112,13 +104,16 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => { });
 
     // Page and files loaded so far, to keep in the cache if they are not there yet: those of the
-    // first visit, loaded before the service worker takes over.
-    const sendLoaded = () => navigator.serviceWorker.controller?.postMessage({
-        type: "loaded",
-        page: location.href,
-        files: performance.getEntriesByType("resource").map(e => e.name),
-    });
-    navigator.serviceWorker.addEventListener("controllerchange", sendLoaded);
+    // first visit, loaded before the service worker takes over. Each file once per service worker.
+    let sent = 0;
+    const sendLoaded = () => {
+        const worker = navigator.serviceWorker.controller;
+        if (!worker) return;
+        const files = performance.getEntriesByType("resource").slice(sent).map(e => e.name);
+        sent += files.length;
+        worker.postMessage({ type: "loaded", page: location.href, files });
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", () => { sent = 0; sendLoaded(); });
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") sendLoaded(); });
 }
 

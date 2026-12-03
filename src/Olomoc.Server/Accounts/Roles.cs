@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Olomoc.Accounts;
 using Olomoc.Server.Data;
 using Olomoc.Tournaments;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Accounts;
 
@@ -30,13 +31,6 @@ public static class Roles
         }
     }
 
-    public static string? NameOf(AccountRole role) => role switch
-    {
-        AccountRole.Admin => Admin,
-        AccountRole.Editor => Editor,
-        _ => null,
-    };
-
     /// <summary>Session role (cookie, rechecked with the security stamp): card catalog drafts visible.</summary>
     public static bool CanEdit(ClaimsPrincipal user) => user.IsInRole(Admin) || user.IsInRole(Editor);
 
@@ -50,7 +44,7 @@ public static class Roles
             var users = ctx.HttpContext.RequestServices.GetRequiredService<UserManager<OlomocUser>>();
             if (await users.GetUserAsync(ctx.HttpContext.User) is not { } user) return Results.Unauthorized();
             if (await OfAsync(users, user) < minimum)
-                return Results.Json(new ProblemList([Problem.Of("forbidden")]), TournamentJson.Options, statusCode: StatusCodes.Status403Forbidden);
+                return Fail("forbidden", StatusCodes.Status403Forbidden);
             return await next(ctx);
         };
 

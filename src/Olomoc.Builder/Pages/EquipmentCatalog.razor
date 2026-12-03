@@ -56,7 +56,7 @@ else
         L.Changed -= OnLanguageChanged;
         if (_storageHandler is { } id)
         {
-            try { await JS.InvokeVoidAsync("olomoc.offStorage", id); }
+            try { await JS.InvokeVoidAsync("olomoc.off", id); }
             catch (JSDisconnectedException) { }
         }
         _self?.Dispose();

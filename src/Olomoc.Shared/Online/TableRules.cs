@@ -25,7 +25,7 @@ public static class TableRules
 
     public static Problem? Apply(OnlineGame g, int seat, OnlineCommand c, TableManifest? manifest, DateTimeOffset now)
     {
-        if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
+        if (!OnlineRules.InPlay(g)) return Problem.Of("onlineStep");
         var table = g.Table ??= Create(g);
         // What the action may change, as it was: the player can undo it (not the ranges nor the magnet,
         // settings of a piece rather than actions on the Block).
@@ -62,7 +62,7 @@ public static class TableRules
     /// </summary>
     public static Problem? Undo(OnlineGame g, TableUndo step)
     {
-        if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
+        if (!OnlineRules.InPlay(g)) return Problem.Of("onlineStep");
         var table = g.Table ??= Create(g);
         if (step.Board is { } board) table.Board = board;
         foreach (var before in Enumerable.Reverse(step.Pieces))

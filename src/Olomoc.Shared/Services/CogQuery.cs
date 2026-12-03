@@ -96,14 +96,5 @@ public sealed class CogQuery
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>Lowercase without diacritics, normalized spaces: "Pétra" -> "petra".</summary>
-    public static string Fold(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s.Normalize(NormalizationForm.FormD))
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
-            sb.Append(char.IsWhiteSpace(ch) ? ' ' : char.ToLowerInvariant(ch));
-        }
-        return sb.ToString();
-    }
+    public static string Fold(string s) => TextFold.Fold(s, ch => char.IsWhiteSpace(ch) ? ' ' : char.ToLowerInvariant(ch));
 }

@@ -8,6 +8,7 @@ using Olomoc.Server.Hosting;
 using Olomoc.Server.Tournaments;
 using Olomoc.Tournaments;
 using Olomoc.Zones;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Zones;
 
@@ -29,7 +30,7 @@ public static class ZoneEndpoints
         var read = api.MapGroup("").RequireRateLimiting(TournamentEndpoints.ReadPolicy);
         read.MapGet("", List);
         read.MapGet("stats", async (ZoneStats stats, string? from, string? to) =>
-            Results.Json(await stats.AllAsync(TournamentEndpoints.Period(from, to)), TournamentJson.Options));
+            Results.Json(await stats.AllAsync(TournamentEndpoints.Period(from, to))));
         read.MapGet("{code}", Get);
         read.MapGet("{code}/games", Games);
         read.MapGet("{code}/games/{id:long}/photo", GetPhoto);
@@ -68,7 +69,7 @@ public static class ZoneEndpoints
             list.Add(new ZoneSummary(z.Code, z.Name, z.Description, z.Kind, z.StartDate, z.EndDate, z.StatusOn(Today), z.Hidden,
                 counts.GetValueOrDefault(z.Code), await stats.DominanceAsync(z), manages, z.Logo, z.Slot));
         }
-        return Results.Json(list, TournamentJson.Options);
+        return Results.Json(list);
     }
 
     private static async Task<IResult> Get(string code, HttpContext ctx, UserManager<OlomocUser> users, ZoneStore zones, ZoneStats stats,
@@ -86,8 +87,7 @@ public static class ZoneEndpoints
         }
         return Results.Json(new ZoneView(z.Code, z.Name, z.Description, z.Kind, z.StartDate, z.EndDate, z.StatusOn(Today), z.Dominance,
             z.Hidden, z.Closed, await stats.DominanceAsync(z), await stats.OfZoneAsync(z.Code), manages, access.ZoneAdmin, managers, z.Logo,
-            settings.Current.BlockPhotos, z.ReceivesOnline),
-            TournamentJson.Options);
+            settings.Current.BlockPhotos, z.ReceivesOnline));
     }
 
     private static async Task<IResult> Games(string code, long? before, int? take, HttpContext ctx, UserManager<OlomocUser> users,
@@ -105,8 +105,7 @@ public static class ZoneEndpoints
             names[t] = (await tournaments.LoadAsync(t))?.Name;
         var views = page.Take(count).Select(g => new ZoneGameView(g.Id, g.Game, g.CreatedAt, access.CanEdit(z, g, open, null),
             g.TournamentCode, g.TournamentCode is { } t ? names[t] : null, withPhoto.Contains(g.Id), g.OnlineCode is not null)).ToList();
-        return Results.Json(new ZoneGamesPage(views, page.Count > count ? views[^1].Id : null, await games.CountAsync(z.Code)),
-            TournamentJson.Options);
+        return Results.Json(new ZoneGamesPage(views, page.Count > count ? views[^1].Id : null, await games.CountAsync(z.Code)));
     }
 
     // ---- Games ----
@@ -118,41 +117,49 @@ public static class ZoneEndpoints
         var access = await Access.OfAsync(ctx, users);
         var (clean, problems) = ZoneRules.CheckGame(body, z, await catalog.GetAsync(), Today, access.Manages(z));
         if (clean is null) return Problems(problems, 400);
-        if (await games.CountAsync(z.Code) >= ZoneRules.MaxGamesPerZone) return Problems([Problem.Of("zoneFull", ZoneRules.MaxGamesPerZone.ToString())], 503);
+        if (await games.CountAsync(z.Code) >= ZoneRules.MaxGamesPerZone) return Fail("zoneFull", 503, ZoneRules.MaxGamesPerZone.ToString());
         var token = Tokens.New();
         var id = await games.AddAsync(z.Code, clean, access.UserId, Tokens.Hash(token));
         stats.Invalidate(z.Code);
-        return Results.Json(new ZoneGameCreated(id, token), TournamentJson.Options, statusCode: 201);
+        return Results.Json(new ZoneGameCreated(id, token), statusCode: 201);
+    }
+
+    // A game that this request may change (its author while the zone is open, a manager, a zone admin;
+    // never a copy of a tournament's or online game), or why not.
+    private sealed record Editable(Zone Zone, StoredZoneGame Game, Access Access);
+
+    private static async Task<(Editable? Game, IResult? Refused)> EditableAsync(string code, long id, HttpContext ctx,
+        UserManager<OlomocUser> users, ZoneStore zones, ZoneGameStore games)
+    {
+        if (await zones.LoadAsync(code) is not { } z) return (null, NotFound());
+        if (await games.GetAsync(z.Code, id) is not { } stored) return (null, NotFoundGame());
+        if (stored.Copy) return (null, FromCopy(stored));
+        var access = await Access.OfAsync(ctx, users);
+        var open = z.StatusOn(Today) == ZoneStatus.Open;
+        if (!access.CanEdit(z, stored, open, ctx.Request.Headers[ZoneHeaders.Entry])) return (null, Forbidden(open));
+        return (new(z, stored, access), null);
     }
 
     private static async Task<IResult> UpdateGame(string code, long id, ZoneGame body, HttpContext ctx, UserManager<OlomocUser> users,
         ZoneStore zones, ZoneGameStore games, ZoneStats stats, ServerCatalog catalog)
     {
-        if (await zones.LoadAsync(code) is not { } z) return NotFound();
-        if (await games.GetAsync(z.Code, id) is not { } stored) return NotFoundGame();
-        var access = await Access.OfAsync(ctx, users);
-        var open = z.StatusOn(Today) == ZoneStatus.Open;
-        if (stored.Copy) return FromCopy(stored);
-        if (!access.CanEdit(z, stored, open, ctx.Request.Headers[ZoneHeaders.Entry])) return Forbidden(open);
-        var (clean, problems) = ZoneRules.CheckGame(body, z, await catalog.GetAsync(), Today, access.Manages(z));
+        var (e, refused) = await EditableAsync(code, id, ctx, users, zones, games);
+        if (e is null) return refused!;
+        var (clean, problems) = ZoneRules.CheckGame(body, e.Zone, await catalog.GetAsync(), Today, e.Access.Manages(e.Zone));
         if (clean is null) return Problems(problems, 400);
-        if (!await games.UpdateAsync(z.Code, id, clean)) return NotFoundGame();
-        stats.Invalidate(z.Code);
+        if (!await games.UpdateAsync(e.Zone.Code, id, clean)) return NotFoundGame();
+        stats.Invalidate(e.Zone.Code);
         return Results.NoContent();
     }
 
     private static async Task<IResult> DeleteGame(string code, long id, HttpContext ctx, UserManager<OlomocUser> users, ZonePhotos photos,
         ZoneStore zones, ZoneGameStore games, ZoneStats stats)
     {
-        if (await zones.LoadAsync(code) is not { } z) return NotFound();
-        if (await games.GetAsync(z.Code, id) is not { } stored) return NotFoundGame();
-        var access = await Access.OfAsync(ctx, users);
-        var open = z.StatusOn(Today) == ZoneStatus.Open;
-        if (stored.Copy) return FromCopy(stored);
-        if (!access.CanEdit(z, stored, open, ctx.Request.Headers[ZoneHeaders.Entry])) return Forbidden(open);
-        if (!await games.DeleteAsync(z.Code, id)) return NotFoundGame();
-        photos.Delete(z.Code, id);
-        stats.Invalidate(z.Code);
+        var (e, refused) = await EditableAsync(code, id, ctx, users, zones, games);
+        if (e is null) return refused!;
+        if (!await games.DeleteAsync(e.Zone.Code, id)) return NotFoundGame();
+        photos.Delete(e.Zone.Code, id);
+        stats.Invalidate(e.Zone.Code);
         return Results.NoContent();
     }
 
@@ -174,28 +181,21 @@ public static class ZoneEndpoints
     private static async Task<IResult> PutPhoto(string code, long id, HttpContext ctx, UserManager<OlomocUser> users, ZoneStore zones,
         ZoneGameStore games, SiteSettingsStore settings, ZonePhotos photos)
     {
-        if (!settings.Current.BlockPhotos) return Problems([Problem.Of("photosOff")], 403);
-        if (await zones.LoadAsync(code) is not { } z) return NotFound();
-        if (await games.GetAsync(z.Code, id) is not { } stored) return NotFoundGame();
-        var access = await Access.OfAsync(ctx, users);
-        var open = z.StatusOn(Today) == ZoneStatus.Open;
-        if (stored.Copy) return FromCopy(stored);
-        if (!access.CanEdit(z, stored, open, ctx.Request.Headers[ZoneHeaders.Entry])) return Forbidden(open);
-        if (ctx.Request.ContentLength > ZoneRules.MaxPhotoBytes) return Problems([Problem.Of("photoTooLarge", "5")], 413);
-        return await photos.SaveAsync(z.Code, id, ctx.Request.Body, ctx.RequestAborted) is { } problem
-            ? Problems([Problem.Of(problem, "5")], problem == "photoTooLarge" ? 413 : 400)
+        if (!settings.Current.BlockPhotos) return Fail("photosOff", 403);
+        var (e, refused) = await EditableAsync(code, id, ctx, users, zones, games);
+        if (e is null) return refused!;
+        if (ctx.Request.ContentLength > ZoneRules.MaxPhotoBytes) return Fail("photoTooLarge", 413, "5");
+        return await photos.SaveAsync(e.Zone.Code, id, ctx.Request.Body, ctx.RequestAborted) is { } problem
+            ? Fail(problem, problem == "photoTooLarge" ? 413 : 400, "5")
             : Results.NoContent();
     }
 
     private static async Task<IResult> DeletePhoto(string code, long id, HttpContext ctx, UserManager<OlomocUser> users, ZoneStore zones,
         ZoneGameStore games, ZonePhotos photos)
     {
-        if (await zones.LoadAsync(code) is not { } z) return NotFound();
-        if (await games.GetAsync(z.Code, id) is not { } stored) return NotFoundGame();
-        var access = await Access.OfAsync(ctx, users);
-        var open = z.StatusOn(Today) == ZoneStatus.Open;
-        if (!access.CanEdit(z, stored, open, ctx.Request.Headers[ZoneHeaders.Entry])) return Forbidden(open);
-        photos.Delete(z.Code, id);
+        var (e, refused) = await EditableAsync(code, id, ctx, users, zones, games);
+        if (e is null) return refused!;
+        photos.Delete(e.Zone.Code, id);
         return Results.NoContent();
     }
 
@@ -228,11 +228,11 @@ public static class ZoneEndpoints
         var (managers, problems) = await CheckAdminAsync(body, users);
         if (problems.Count > 0) return Problems(problems, 400);
         var z = await zones.CreateAsync(z => ApplyAdmin(z, body, managers));
-        if (z is null) return Problems([Problem.Of("zoneStorageFull")], 503);
+        if (z is null) return Fail("zoneStorageFull", 503);
         await zones.AssignSlotsAsync();                // its hexagon on the map: the most central free one
         if (z.ReceivesOnline) await OnlyReceiverAsync(zones, z.Code);
         await audit.LogAsync(AdminEndpoints.AdminName(ctx), "createZone", z.Code, z.Name);
-        return Results.Json(new ZoneCreated(z.Code), TournamentJson.Options, statusCode: 201);
+        return Results.Json(new ZoneCreated(z.Code), statusCode: 201);
     }
 
     private static async Task<IResult> AdminUpdate(string code, ZoneAdminRequest body, HttpContext ctx, UserManager<OlomocUser> users,
@@ -343,12 +343,9 @@ public static class ZoneEndpoints
             (Manages(z) || open && (UserId is not null && g.SubmitterId == UserId || Tokens.Matches(entryToken, g.EditTokenHash)));
     }
 
-    private static IResult Problems(IReadOnlyList<Problem> problems, int status) =>
-        Results.Json(new ProblemList(problems), TournamentJson.Options, statusCode: status);
-
-    private static IResult NotFound() => Problems([Problem.Of("zoneNotFound")], 404);
+    private static IResult NotFound() => Fail("zoneNotFound", 404);
     private static IResult FromCopy(StoredZoneGame g) =>
-        Problems([Problem.Of(g.OnlineCode is null ? "zoneGameFromTournament" : "zoneGameFromOnline")], 409);
-    private static IResult NotFoundGame() => Problems([Problem.Of("zoneGameNotFound")], 404);
-    private static IResult Forbidden(bool open) => Problems([Problem.Of(open ? "zoneForbidden" : "zoneClosed")], 403);
+        Fail(g.OnlineCode is null ? "zoneGameFromTournament" : "zoneGameFromOnline", 409);
+    private static IResult NotFoundGame() => Fail("zoneGameNotFound", 404);
+    private static IResult Forbidden(bool open) => Fail(open ? "zoneForbidden" : "zoneClosed", 403);
 }

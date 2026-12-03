@@ -285,7 +285,7 @@ public static class SoloGeometry
 
     // ---- Primitives ----
 
-    public static double SegmentPoint(Point a, Point b, Point p)
+    private static double SegmentPoint(Point a, Point b, Point p)
     {
         var ab = b - a;
         var len = ab.Dot(ab);
@@ -293,7 +293,7 @@ public static class SoloGeometry
         return Point.Distance(a + ab * t, p);
     }
 
-    public static double SegmentSegment(Point a, Point b, Point c, Point d) =>
+    private static double SegmentSegment(Point a, Point b, Point c, Point d) =>
         Intersect(a, b, c, d) ? 0 : Math.Min(Math.Min(SegmentPoint(a, b, c), SegmentPoint(a, b, d)), Math.Min(SegmentPoint(c, d, a), SegmentPoint(c, d, b)));
 
     /// <summary>Distance from a segment to a polygon (0 if it crosses it or lies inside).</summary>
@@ -307,7 +307,7 @@ public static class SoloGeometry
     }
 
     /// <summary>Distance from a point to a polygon (0 inside it).</summary>
-    public static double PointPolygon(Point p, IReadOnlyList<Point> polygon)
+    private static double PointPolygon(Point p, IReadOnlyList<Point> polygon)
     {
         if (Inside(p, polygon)) return 0;
         var min = double.MaxValue;
@@ -317,9 +317,9 @@ public static class SoloGeometry
     }
 
     /// <summary>The segment crosses the polygon (or touches it).</summary>
-    public static bool Crosses(Point a, Point b, IReadOnlyList<Point> polygon) => SegmentPolygon(a, b, polygon) <= 0;
+    private static bool Crosses(Point a, Point b, IReadOnlyList<Point> polygon) => SegmentPolygon(a, b, polygon) <= 0;
 
-    public static bool Inside(Point p, IReadOnlyList<Point> polygon)
+    private static bool Inside(Point p, IReadOnlyList<Point> polygon)
     {
         var inside = false;
         for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)

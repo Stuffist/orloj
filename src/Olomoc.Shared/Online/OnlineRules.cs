@@ -107,12 +107,7 @@ public static class OnlineRules
     {
         if (cabal.Faction?.Code is not { } faction || catalog.AllFactions.All(f => f.Code != faction))
             return new[] { Problem.Of("faction") };
-        var resolved = catalog.Resolve(cabal);
-        if (resolved.Missing.Count > 0) return new[] { Problem.Of("cabalMissing", string.Join(", ", resolved.Missing)) };
-        var problems = catalog.CheckLegality(faction, resolved.Cogs, resolved.Equipment).Issues
-            .Select(issue => new Problem("cabalIllegal", null, null, issue)).ToList();
-        if (TournamentRules.WrongCogCount(resolved.Cogs, 3)) problems.Insert(0, Problem.Of("cabalCogs", "3"));   // duel: 3 cogs
-        return problems;
+        return catalog.Check(cabal, faction, cogs: 3);       // duel: 3 cogs
     }
 
     /// <summary>Ready (name and cabal chosen); when both are, the cabals are revealed and the setup starts.</summary>
@@ -152,7 +147,7 @@ public static class OnlineRules
         if (NotAt(g, OnlineStep.Initiative) is { } p) return p;
         var s = g.Seats[seat];
         if (s.Initiative is not null) return Problem.Of("onlineRolled");
-        s.Initiative = Enumerable.Range(0, InitiativeDice).Select(_ => random.Next(1, 7)).ToList();
+        s.Initiative = DiceRules.Roll(random, InitiativeDice);
         Log(g, seat, now, "initiative", string.Join(" ", s.Initiative), Successes(s.Initiative).ToString());
         if (g.Seats.Any(x => x.Initiative is null)) return null;
 
@@ -170,7 +165,7 @@ public static class OnlineRules
         return null;
     }
 
-    public static int Successes(IEnumerable<int> dice) => dice.Count(d => d >= Success);
+    public static int Successes(IEnumerable<int> dice) => DiceRules.Successes(dice, Success);
 
     /// <summary>
     /// Agenda of the game (rulebook p.31, step 2), chosen or drawn at random by P1 (the draw is made in
@@ -181,7 +176,7 @@ public static class OnlineRules
         if (NotAt(g, OnlineStep.Agenda) is { } p) return p;
         if (g.First != seat) return Problem.Of("onlineNotFirst");
         if (id is null || !OnlineAgendas.Contains(id)) return Problem.Of("scenario");
-        g.Agenda = new Scenario(id, Artifact: id == Visits ? "ROGUE" : null);      // Visites: always the Rogue deck
+        g.Agenda = new Scenario(id, Artifact: id == Visits ? CardDecks.Rogue : null);      // Visites: always the Rogue deck
         g.Step = OnlineStep.Cycle;
         Log(g, seat, now, "agenda", id);
         return drawn ? SetDecks(g, seat, null, true, random, now) : null;
@@ -201,7 +196,7 @@ public static class OnlineRules
             ? (Decks.Artifacts[random.Next(Decks.Artifacts.Count)], Decks.Ministries[random.Next(Decks.Ministries.Count)])
             : (decks?.ElementAtOrDefault(0), decks?.ElementAtOrDefault(1));
         if (artifact is not null && !Decks.IsArtifact(artifact) || ministry is not null && !Decks.IsMinistry(ministry)) return Problem.Of("onlineDecks");
-        if (agenda.Id == Visits) artifact = "ROGUE";                // Visites: always the Rogue deck
+        if (agenda.Id == Visits) artifact = CardDecks.Rogue;                // Visites: always the Rogue deck
         // Another Artefact deck: the pile built by a Mécanisme before the setup starts again.
         if (artifact != agenda.Artifact && g.Decks is { ArtifactDeck: not null }) g.Decks = null;
         g.Agenda = agenda with { Artifact = artifact, Ministry = ministry };
@@ -330,6 +325,9 @@ public static class OnlineRules
         if (note?.Trim() is { Length: > 0 } text) Log(g, seat, now, "note", text.Length > MaxNoteLength ? text[..MaxNoteLength] : text);
         return null;
     }
+
+    /// <summary>The game is under way, both sides set (the table, the decks, the dice, the agenda's setup).</summary>
+    public static bool InPlay(OnlineGame g) => g.Step is not (OnlineStep.Lobby or OnlineStep.Finished) && g.Seats.All(s => s.State is not null);
 
     /// <summary>
     /// Consistency of a sent state: same cogs and cards, extra card allowed (cycle 1), life line

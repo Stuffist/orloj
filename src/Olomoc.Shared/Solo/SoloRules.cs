@@ -33,10 +33,10 @@ public static class SoloRules
     public static readonly IReadOnlyList<string> SystemCogs = [Queen, Hunter, Vermin];
     public const string SystemFaction = "OTHERS";
     /// <summary>The agendas the solo mode can play (p.4).</summary>
-    public static readonly IReadOnlyList<string> Agendas = ["PROSPECTION", "QUANTUM_ANOMALY", OnlineRules.Visits, "LOST_HYPOGEUM", "QUANTAR_BATTERIES"];
+    public static readonly IReadOnlyList<string> Agendas = ["PROSPECTION", QuantumAnomaly, OnlineRules.Visits, "LOST_HYPOGEUM", QuantarBatteries];
     public const string QuantumAnomaly = "QUANTUM_ANOMALY", QuantarBatteries = "QUANTAR_BATTERIES";
     /// <summary>The starter decks.</summary>
-    public const string MinistryDeck = "DISINFORMATION", ArtifactDeck = "ROGUE";
+    public const string MinistryDeck = "DISINFORMATION", ArtifactDeck = CardDecks.Rogue;
     public const int AdvanceCost = 1, MeleeCost = 1, RestCost = 1, ChargeCost = 2;
     /// <summary>Action tokens a propaganda gives to the cog it activates (at most the cycle's 4).</summary>
     public const int PropagandaActions = 2;
@@ -239,7 +239,7 @@ public static class SoloRules
         {
             case ["act", var cog]:
                 turn.CogId = cog;
-                Step(g, turn, "activation", Cog(cog));
+                Step(turn, "activation", Cog(cog));
                 break;
             case ["prop", _]:
                 turn.CogId = Brain(g).Propaganda(Situation(g, catalog, manifest), random);
@@ -248,10 +248,10 @@ public static class SoloRules
                     state.Actions = Math.Min(GameSession.ActionsPerCycle, state.Actions + PropagandaActions);
                     g.Seats[S].StateRevision++;
                 }
-                Step(g, turn, "propaganda", turn.CogId is { } id ? Cog(id) : "");
+                Step(turn, "propaganda", turn.CogId is { } id ? Cog(id) : "");
                 break;
             case ["min", var ministry]:
-                Step(g, turn, "ministry", ministry);
+                Step(turn, "ministry", ministry);
                 break;
         }
         OnlineRules.Log(g, S, now, "soloPlays", (phase + 1).ToString(CultureInfo.InvariantCulture), card);
@@ -276,13 +276,13 @@ public static class SoloRules
         if (g.Solo is not { } solo) return Problem.Of("soloCommand");
         if (solo.Turn is { Done: false } turn)
         {
-            Step(g, turn, "passed");
+            Step(turn, "passed");
             End(g, turn);
         }
         else if (Unplayed(g) is { } phase)
         {
             solo.Turn = new SoloTurn { Phase = phase, Card = g.Planning!.Slots[S].ElementAtOrDefault(phase) ?? "", Done = true };
-            Step(g, solo.Turn, "passed");
+            Step(solo.Turn, "passed");
             solo.Played.Add(phase);
         }
         else return Problem.Of("soloNoPhase");
@@ -301,7 +301,7 @@ public static class SoloRules
             var action = Brain(g).Next(s, turn.CogId!, random);
             if (action.Kind == SoloActionKind.Stop || !Execute(g, s, turn, action, now))
             {
-                Step(g, turn, $"stop.{action.Detail ?? "none"}", Cog(turn.CogId!));
+                Step(turn, $"stop.{action.Detail ?? "none"}", Cog(turn.CogId!));
                 End(g, turn);
             }
         }
@@ -329,7 +329,7 @@ public static class SoloRules
                 state.Actions -= RestCost;
                 if (a.Detail == "stunned") state.Stunned = false;
                 else state.Darkness = Math.Max(0, state.Darkness - 1);
-                Step(g, turn, a.Detail == "stunned" ? "rest.stunned" : "rest.darkness", Cog(a.CogId));
+                Step(turn, a.Detail == "stunned" ? "rest.stunned" : "rest.darkness", Cog(a.CogId));
                 break;
 
             case SoloActionKind.Ability when target is not null && SoloAbilities.Of(a.CogId).FirstOrDefault(x => x.Index == a.Ability) is { } ability:
@@ -343,12 +343,12 @@ public static class SoloRules
                     var slot = player.State.Cogs.FindIndex(c => c.CogId == target.CogId);
                     if (slot >= 0) player.AdjustDarkness(slot, 1);
                     g.Seats[P].StateRevision++;
-                    Step(g, turn, "kingsChoice", Cog(a.CogId), Cog(target.CogId));
+                    Step(turn, "kingsChoice", Cog(a.CogId), Cog(target.CogId));
                 }
-                else
+                else if (ability.Effect == SoloAbilities.PutridInfluence)
                 {
                     var moved = MoveTo(g, target.PieceId, target.At, SoloGeometry.PushToward(s.Board, target, me.At, me.Radius, SoloGeometry.Push));
-                    Step(g, turn, "putridInfluence", Cog(a.CogId), Cog(target.CogId), Inches(moved));
+                    Step(turn, "putridInfluence", Cog(a.CogId), Cog(target.CogId), Inches(moved));
                 }
                 break;
 
@@ -375,7 +375,7 @@ public static class SoloRules
                 state.Actions -= AdvanceCost;
                 SoloLimits.Count(s, a.CogId, GenericAbility.Advance);
                 var distance = MoveTo(g, me.PieceId, me.At, to);
-                Step(g, turn, "advance", Cog(a.CogId), Cog(target.CogId), Inches(distance));
+                Step(turn, "advance", Cog(a.CogId), Cog(target.CogId), Inches(distance));
                 break;
 
             default:
@@ -389,8 +389,8 @@ public static class SoloRules
     private static void Attack(OnlineGame g, SoloTurn turn, string kind, string cog, BoardCog target)
     {
         if (cog == Hunter && target.State.Darkness > 0)
-            Step(g, turn, $"{kind}.hunter", Cog(cog), Cog(target.CogId), target.State.Darkness.ToString(CultureInfo.InvariantCulture));
-        else Step(g, turn, kind, Cog(cog), Cog(target.CogId));
+            Step(turn, $"{kind}.hunter", Cog(cog), Cog(target.CogId), target.State.Darkness.ToString(CultureInfo.InvariantCulture));
+        else Step(turn, kind, Cog(cog), Cog(target.CogId));
         turn.Waiting = true;
     }
 
@@ -501,7 +501,7 @@ public static class SoloRules
 
     private static string Inches(double mm) => (mm / SoloGeometry.Inch).ToString("0.#", CultureInfo.InvariantCulture);
 
-    private static void Step(OnlineGame g, SoloTurn turn, string key, params string[] args) => turn.Steps.Add(new SoloStep(key, args));
+    private static void Step(SoloTurn turn, string key, params string[] args) => turn.Steps.Add(new SoloStep(key, args));
 
     // A piece put at a new place (facing the way it went); returns the distance (mm; 0: it did not move).
     private static double MoveTo(OnlineGame g, int pieceId, Point from, Point? to)

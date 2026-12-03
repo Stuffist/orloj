@@ -76,15 +76,8 @@ public static class TournamentRules
             yield return new Problem("cabalFaction", new[] { faction }, index);
             yield break;
         }
-        var resolved = catalog.Resolve(cabal);
-        if (resolved.Missing.Count > 0)
-        {
-            yield return new Problem("cabalMissing", new[] { string.Join(", ", resolved.Missing) }, index);
-            yield break;
-        }
-        if (WrongCogCount(resolved.Cogs, cogs)) yield return new Problem("cabalCogs", new[] { cogs.ToString() }, index);
-        foreach (var issue in catalog.CheckLegality(faction, resolved.Cogs, resolved.Equipment).Issues)
-            yield return new Problem("cabalIllegal", null, index, issue);
+        foreach (var problem in catalog.Check(cabal, faction, cogs))
+            yield return problem with { Cabal = index };
     }
 
     /// <summary>

@@ -9,6 +9,7 @@ using Olomoc.Server.Data;
 using Olomoc.Server.Tournaments;
 using Olomoc.Services;
 using Olomoc.Tournaments;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.CardCatalog;
 
@@ -34,7 +35,7 @@ public static class CatalogEndpoints
 
         var admin = app.MapGroup("/api/admin/catalog").RequireAuthorization().AddEndpointFilter(Roles.Require(AccountRole.Editor))
             .RequireRateLimiting(TournamentEndpoints.WritePolicy);
-        admin.MapGet("status", (CatalogStore store) => Results.Json(new CatalogStatus(store.Status(), store.Languages), TournamentJson.Options));
+        admin.MapGet("status", (CatalogStore store) => Results.Json(new CatalogStatus(store.Status(), store.Languages)));
         admin.MapPut("cogs/{id}", SaveCog);
         admin.MapPut("equipment/{id}", SaveEquipment);
         admin.MapPut("factions/{code}", SaveFaction);
@@ -59,7 +60,7 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> SaveCog(string id, CogEdit body, CatalogStore store)
     {
-        if (body.Cog is null || body.Cog.Id != id) return Problems([Problem.Of("id")], 400);
+        if (body.Cog is null || body.Cog.Id != id) return Fail("id", 400);
         var (catalog, factions) = Read(store);
         var problems = CatalogEditRules.CheckCog(body, catalog, factions, store.Languages, LocalizationService.ReferenceLanguage);
         if (problems.Count > 0) return Problems(problems, 400);
@@ -77,7 +78,7 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> SaveEquipment(string id, EquipmentEdit body, CatalogStore store)
     {
-        if (body.Equipment is null || body.Equipment.Id != id) return Problems([Problem.Of("id")], 400);
+        if (body.Equipment is null || body.Equipment.Id != id) return Fail("id", 400);
         var (catalog, factions) = Read(store);
         var problems = CatalogEditRules.CheckEquipment(body, catalog, factions, store.Languages, LocalizationService.ReferenceLanguage);
         if (problems.Count > 0) return Problems(problems, 400);
@@ -110,7 +111,7 @@ public static class CatalogEndpoints
 
     private static async Task<IResult> SetPublished(string collection, string id, PublishedRequest body, CatalogStore store)
     {
-        if (Find(store.Merged(CatalogStore.CatalogPath), collection, id) is not { } entry) return Problems([Problem.Of("unknown", id)], 404);
+        if (Find(store.Merged(CatalogStore.CatalogPath), collection, id) is not { } entry) return Fail("unknown", 404, id);
         await store.EditAsync(e =>
         {
             var changed = (JsonObject)Find(e.Merged(CatalogStore.CatalogPath), collection, id)!.DeepClone();
@@ -127,7 +128,7 @@ public static class CatalogEndpoints
     /// </summary>
     private static async Task<IResult> Revert(string collection, string id, CatalogStore store)
     {
-        if (Find(store.Merged(CatalogStore.CatalogPath), collection, id) is null) return Problems([Problem.Of("unknown", id)], 404);
+        if (Find(store.Merged(CatalogStore.CatalogPath), collection, id) is null) return Fail("unknown", 404, id);
         await store.EditAsync(e =>
         {
             e.Revert(CatalogStore.CatalogPath, collection, id);
@@ -184,7 +185,4 @@ public static class CatalogEndpoints
 
     private static JsonNode? Find(JsonObject catalog, string collection, string id) =>
         (catalog[collection] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(x => x["id"]?.GetValue<string>() == id);
-
-    private static IResult Problems(IReadOnlyList<Problem> problems, int status) =>
-        Results.Json(new ProblemList(problems), TournamentJson.Options, statusCode: status);
 }

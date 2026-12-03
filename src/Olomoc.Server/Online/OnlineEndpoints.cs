@@ -1,6 +1,7 @@
 using Olomoc.Online;
 using Olomoc.Server.Tournaments;
 using Olomoc.Tournaments;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Online;
 
@@ -22,11 +23,11 @@ public static class OnlineEndpoints
     private static async Task<IResult> Create(CreateOnlineRequest? body, OnlineStore store, ServerCatalog catalog)
     {
         var name = body?.Name?.Trim() ?? "";
-        if (name.Length > OnlineRules.MaxNameLength) return Problems(Problem.Of("playerName", OnlineRules.MaxNameLength.ToString()), 400);
+        if (name.Length > OnlineRules.MaxNameLength) return Fail("playerName", 400, OnlineRules.MaxNameLength.ToString());
         // Creator's cabal (local game opened online): legal, and their seat ready if they are named.
         var cabal = body?.Cabal;
         if (cabal is not null && OnlineRules.CheckCabal(cabal, await catalog.GetAsync()) is { Count: > 0 } problems)
-            return Results.Json(new ProblemList(problems), TournamentJson.Options, statusCode: 400);
+            return Results.Json(new ProblemList(problems), statusCode: 400);
         var (token, invite) = (Tokens.New(), Tokens.New());
         var game = await store.CreateAsync(g =>
         {
@@ -38,8 +39,8 @@ public static class OnlineEndpoints
             if (ready) g.Log.Add(new OnlineLogEntry(now, 0, "ready"));
         });
         return game is null
-            ? Problems(Problem.Of("storageFull"), 503)
-            : Results.Json(new OnlineCreated(game.Code, token, invite), TournamentJson.Options, statusCode: 201);
+            ? Fail("storageFull", 503)
+            : Results.Json(new OnlineCreated(game.Code, token, invite), statusCode: 201);
     }
 
     /// <summary>
@@ -49,13 +50,13 @@ public static class OnlineEndpoints
     private static async Task<IResult> OpenTable(string code, int round, int table, HttpContext ctx,
         TournamentStore tournaments, OnlineStore store)
     {
-        if (await tournaments.LoadAsync(code) is not { } t) return Problems(Problem.Of("notFound"), 404);
+        if (await tournaments.LoadAsync(code) is not { } t) return Fail("notFound", 404);
         string? token = ctx.Request.Headers[TournamentHeaders.Player];
         var me = string.IsNullOrEmpty(token) ? null : t.Players.FirstOrDefault(p => Tokens.Matches(token, p.TokenHash));
-        if (me is null) return Problems(Problem.Of("forbidden"), 403);
-        if (t.Phase != TournamentPhase.Started || t.LastRound?.Number != round) return Problems(Problem.Of("onlineRound"), 409);
+        if (me is null) return Fail("forbidden", 403);
+        if (t.Phase != TournamentPhase.Started || t.LastRound?.Number != round) return Fail("onlineRound", 409);
         if (t.LastRound.Tables.FirstOrDefault(x => x.Number == table) is not { PlayerB: { } playerB } found || !found.Involves(me.Id))
-            return Problems(Problem.Of("forbidden"), 403);
+            return Fail("forbidden", 403);
         if (found.OnlineCode is { } existing && await store.LoadAsync(existing) is not null) return Opened(existing);
 
         Seat SeatOf(string playerId)
@@ -69,7 +70,7 @@ public static class OnlineEndpoints
             g.Seats.Add(SeatOf(playerB));
             g.Tournament = new OnlineTournamentRef(t.Code, round, table);
         });
-        if (game is null) return Problems(Problem.Of("storageFull"), 503);
+        if (game is null) return Fail("storageFull", 503);
 
         // Recorded on the table; if the other player opened one in the meantime, theirs is the one that counts.
         var kept = await tournaments.UpdateAsync(code, x =>
@@ -80,7 +81,7 @@ public static class OnlineEndpoints
             tb.OnlineCode = game.Code;
             return (true, game.Code);
         });
-        if (kept is null) return Problems(Problem.Of("notFound"), 404);
+        if (kept is null) return Fail("notFound", 404);
         if (kept != game.Code)
         {
             if (await store.LoadAsync(kept) is not null)
@@ -100,8 +101,5 @@ public static class OnlineEndpoints
     }
 
     private static IResult Opened(string code, bool created = false) =>
-        Results.Json(new OnlineOpened(code), TournamentJson.Options, statusCode: created ? 201 : 200);
-
-    private static IResult Problems(Problem problem, int status) =>
-        Results.Json(new ProblemList(new[] { problem }), TournamentJson.Options, statusCode: status);
+        Results.Json(new OnlineOpened(code), statusCode: created ? 201 : 200);
 }

@@ -53,9 +53,7 @@ public sealed record StatsView(
     public static StatsView OfGames(int zones, IReadOnlyCollection<StatGame> games)
     {
         var players = games.SelectMany(g => g.A.Players.Concat(g.B.Players)).ToList();
-        var factions = players.GroupBy(p => p.Faction)
-            .Select(g => new Share(g.Key, g.Count(), players.Count))
-            .OrderByDescending(s => s.Count).ThenBy(s => s.Key).ToList();
+        var factions = Shares(players.Select(p => p.Faction).ToList());
         var picks = players.Where(p => p.Cabal is not null).GroupBy(p => p.Faction)
             .Select(g => PicksOf(g.Key, g.Select(p => p.Cabal!).ToList()))
             .OrderByDescending(p => p.Cabals).ThenBy(p => p.Faction).ToList();
@@ -75,9 +73,7 @@ public sealed record StatsView(
         var registered = tournaments.SelectMany(t => t.Players).ToList();
         var participations = zoneGames.SelectMany(g => g.A.Players.Concat(g.B.Players)).ToList();
         var factionsPlayed = registered.Select(p => p.Faction).Concat(participations.Select(p => p.Faction)).ToList();
-        var factions = factionsPlayed.GroupBy(f => f)
-            .Select(g => new Share(g.Key, g.Count(), factionsPlayed.Count))
-            .OrderByDescending(s => s.Count).ThenBy(s => s.Key).ToList();
+        var factions = Shares(factionsPlayed);
         var cabals = registered.SelectMany(p => p.Cabals.Select(c => (p.Faction, Cabal: c)))
             .Concat(participations.Where(p => p.Cabal is not null).Select(p => (p.Faction, Cabal: p.Cabal!)));
         var picks = cabals.GroupBy(c => c.Faction)
@@ -88,6 +84,11 @@ public sealed record StatsView(
         return new StatsView(tournaments.Count, factionsPlayed.Count, games.Count, factions, picks,
             f.FactionWins, f.Rank3Wins, f.FirstPlayer, f.Ends, f.Scenarios, f.Artifacts, f.Ministries, zones);
     }
+
+    /// <summary>Share of each key among all of them, the most frequent first.</summary>
+    public static List<Share> Shares(IReadOnlyCollection<string> keys) => keys.GroupBy(k => k)
+        .Select(g => new Share(g.Key, g.Count(), keys.Count))
+        .OrderByDescending(s => s.Count).ThenBy(s => s.Key).ToList();
 
     /// <summary>Share of the cabals that contain each cog.</summary>
     public static FactionPicks PicksOf(string faction, IReadOnlyList<IReadOnlyList<ArchivedSlot>> cabals) =>
@@ -114,9 +115,7 @@ public static class TournamentStats
         var list = tournaments.ToList();
         var players = list.SelectMany(t => t.Players).ToList();
 
-        var factions = players.GroupBy(p => p.Faction)
-            .Select(g => new Share(g.Key, g.Count(), players.Count))
-            .OrderByDescending(s => s.Count).ThenBy(s => s.Key).ToList();
+        var factions = StatsView.Shares(players.Select(p => p.Faction).ToList());
 
         var picks = players.GroupBy(p => p.Faction)
             .Select(g => StatsView.PicksOf(g.Key, g.SelectMany(p => p.Cabals).ToList()))

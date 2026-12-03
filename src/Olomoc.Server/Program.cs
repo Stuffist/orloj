@@ -110,36 +110,28 @@ builder.Services.AddSignalR(o =>
     o.AddFilter<OnlineRateFilter>();
 }).AddJsonProtocol(o => TournamentJson.Configure(o.PayloadSerializerOptions));
 
-// Limits per IP address: tournament creations, password attempts, writes, reads.
-var createPerHour = builder.Configuration.GetValue("RATE_CREATE_PER_HOUR", 10);
-var writesPerMinute = builder.Configuration.GetValue("RATE_WRITES_PER_MINUTE", 120);
-var loginsPer15Minutes = builder.Configuration.GetValue("RATE_LOGINS_PER_15_MINUTES", 10);
-var readsPerMinute = builder.Configuration.GetValue("RATE_READS_PER_MINUTE", 300);
-var accountsPerHour = builder.Configuration.GetValue("RATE_ACCOUNTS_PER_HOUR", 5);
-var mailsPerHour = builder.Configuration.GetValue("RATE_MAILS_PER_HOUR", 10);
-var zoneEntriesPerHour = builder.Configuration.GetValue("RATE_ZONE_ENTRIES_PER_HOUR", 60);
+// Limits per IP address (fixed windows), each one settable: RATE_…
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.AddPolicy(TournamentEndpoints.CreatePolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = createPerHour, Window = TimeSpan.FromHours(1) }));
+    void PerIp(string policy, string setting, int defaultLimit, TimeSpan window)
+    {
+        var limit = builder.Configuration.GetValue(setting, defaultLimit);
+        o.AddPolicy(policy, ctx => RateLimitPartition.GetFixedWindowLimiter(
+            ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = limit, Window = window }));
+    }
+    PerIp(TournamentEndpoints.CreatePolicy, "RATE_CREATE_PER_HOUR", 10, TimeSpan.FromHours(1));
     // Organizer password attempts: few, to discourage brute force.
-    o.AddPolicy(TournamentEndpoints.LoginPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = loginsPer15Minutes, Window = TimeSpan.FromMinutes(15) }));
-    o.AddPolicy(TournamentEndpoints.WritePolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = writesPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    PerIp(TournamentEndpoints.LoginPolicy, "RATE_LOGINS_PER_15_MINUTES", 10, TimeSpan.FromMinutes(15));
+    PerIp(TournamentEndpoints.WritePolicy, "RATE_WRITES_PER_MINUTE", 120, TimeSpan.FromMinutes(1));
     // Reads: generous for normal use (a tournament page reloads every 30 s; a whole venue can share
     // one IP address), but discourages trying codes in bulk.
-    o.AddPolicy(TournamentEndpoints.ReadPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = readsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    PerIp(TournamentEndpoints.ReadPolicy, "RATE_READS_PER_MINUTE", 300, TimeSpan.FromMinutes(1));
     // Accounts: creations, and requests that send an email (on top of the per-account limit).
-    o.AddPolicy(AccountEndpoints.CreatePolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = accountsPerHour, Window = TimeSpan.FromHours(1) }));
-    o.AddPolicy(AccountEndpoints.MailPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = mailsPerHour, Window = TimeSpan.FromHours(1) }));
+    PerIp(AccountEndpoints.CreatePolicy, "RATE_ACCOUNTS_PER_HOUR", 5, TimeSpan.FromHours(1));
+    PerIp(AccountEndpoints.MailPolicy, "RATE_MAILS_PER_HOUR", 10, TimeSpan.FromHours(1));
     // Games entered in the zones without an account: a club evening shares one IP address.
-    o.AddPolicy(ZoneEndpoints.EntryPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "", _ => new() { PermitLimit = zoneEntriesPerHour, Window = TimeSpan.FromHours(1) }));
+    PerIp(ZoneEndpoints.EntryPolicy, "RATE_ZONE_ENTRIES_PER_HOUR", 60, TimeSpan.FromHours(1));
 });
 
 var app = builder.Build();

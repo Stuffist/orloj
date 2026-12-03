@@ -107,7 +107,7 @@ public static class AgendaSetups
     /// </summary>
     public static Problem? Place(OnlineGame g, int seat, string? variantId, TableManifest? manifest, DateTimeOffset now)
     {
-        if (g.Step is OnlineStep.Lobby or OnlineStep.Finished || g.Seats.Any(s => s.State is null)) return Problem.Of("onlineStep");
+        if (!OnlineRules.InPlay(g)) return Problem.Of("onlineStep");
         if (Of(g.Agenda?.Id) is not { } setup) return Problem.Of("onlineAgendaNone");
         if (setup.Variants.FirstOrDefault(v => v.Id == variantId) is not { } variant) return Problem.Of("onlineAgendaVariant");
         var table = g.Table ??= TableRules.Create(g);

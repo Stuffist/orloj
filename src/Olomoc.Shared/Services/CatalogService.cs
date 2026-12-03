@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Olomoc.Models;
+using Olomoc.Tournaments;
 
 namespace Olomoc.Services;
 
@@ -120,10 +121,22 @@ public sealed class CatalogService
     }
 
     /// <summary>A saved or exported cabal: all its cards found, and legal in its faction (3 cogs, or 2 in 2 v 2).</summary>
-    public bool IsLegal(CabalExport cabal)
+    public bool IsLegal(CabalExport cabal) => Check(cabal).Count == 0;
+
+    /// <summary>
+    /// A cabal's problems (registration, online game, display): its cards not found ("cabalMissing",
+    /// alone: nothing else can be checked), otherwise the number of cogs if one is expected
+    /// ("cabalCogs") and its legality issues in <paramref name="faction"/> (its own if null: "cabalIllegal").
+    /// </summary>
+    public List<Problem> Check(CabalExport cabal, string? faction = null, int? cogs = null)
     {
         var resolved = Resolve(cabal);
-        return resolved.Missing.Count == 0 && CheckLegality(resolved.Faction, resolved.Cogs, resolved.Equipment).IsLegal;
+        if (resolved.Missing.Count > 0) return [Problem.Of("cabalMissing", string.Join(", ", resolved.Missing))];
+        var problems = new List<Problem>();
+        if (cogs is { } n && TournamentRules.WrongCogCount(resolved.Cogs, n)) problems.Add(Problem.Of("cabalCogs", n.ToString()));
+        problems.AddRange(CheckLegality(faction ?? resolved.Faction, resolved.Cogs, resolved.Equipment).Issues
+            .Select(issue => new Problem("cabalIllegal", null, null, issue)));
+        return problems;
     }
 
     public bool IsMember(Cog cog, string faction) =>

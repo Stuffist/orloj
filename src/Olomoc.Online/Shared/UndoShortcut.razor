@@ -27,7 +27,7 @@
     {
         if (_handler is { } id)
         {
-            try { await JS.InvokeVoidAsync("olomoc.offUndoKey", id); }
+            try { await JS.InvokeVoidAsync("olomoc.off", id); }
             catch (JSDisconnectedException) { }
         }
         _self?.Dispose();

@@ -6,6 +6,7 @@ using Olomoc.Models;
 using Olomoc.Server.Data;
 using Olomoc.Server.Hosting;
 using Olomoc.Tournaments;
+using static Olomoc.Server.Hosting.ApiResults;
 
 namespace Olomoc.Server.Accounts;
 
@@ -27,7 +28,7 @@ public static class CabalSyncEndpoint
         if (await users.GetUserAsync(ctx.User) is not { } user) return Results.Unauthorized();
         var changes = body.Changes ?? [];
         if (changes.Count > CabalSyncRules.MaxChanges)
-            return Results.Json(new ProblemList([Problem.Of("tooManyChanges", CabalSyncRules.MaxChanges.ToString())]), TournamentJson.Options, statusCode: 400);
+            return Fail("tooManyChanges", 400, CabalSyncRules.MaxChanges.ToString());
 
         using var _ = await Locks.LockAsync(user.Id);
         await using var db = await factory.CreateDbContextAsync();
@@ -86,7 +87,7 @@ public static class CabalSyncEndpoint
             .Select(r => Read(r.Json!) is { } c ? new SavedCabal(Utc(r.SavedAt), c, Public: r.Public) : null)
             .OfType<SavedCabal>()
             .ToList();
-        return Results.Json(new CabalSyncResult(cabals, applied, problems), TournamentJson.Options);
+        return Results.Json(new CabalSyncResult(cabals, applied, problems));
     }
 
     /// <summary>
@@ -102,7 +103,7 @@ public static class CabalSyncEndpoint
         await using var db = await factory.CreateDbContextAsync();
         var row = await db.SavedCabals.FirstOrDefaultAsync(c => c.UserId == user.Id && c.NormalizedName == key && !c.Deleted);
         if (row is null)
-            return Results.Json(new ProblemList([Problem.Of("cabalNotFound", body.Name ?? "")]), TournamentJson.Options, statusCode: 404);
+            return Fail("cabalNotFound", 404, body.Name ?? "");
         row.Public = body.Public;
         await db.SaveChangesAsync();
         return Results.NoContent();

@@ -446,7 +446,7 @@
     {
         if (_visibilityHandler is { } id)
         {
-            try { await JS.InvokeVoidAsync("olomoc.offVisible", id); }
+            try { await JS.InvokeVoidAsync("olomoc.off", id); }
             catch (Exception e) when (e is JSException or JSDisconnectedException) { }
         }
         _self?.Dispose();

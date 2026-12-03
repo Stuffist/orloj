@@ -30,6 +30,8 @@ public static class CardDecks
 {
     public const string Images = "img/offblock/";
     public const string Indra = "1R16";
+    /// <summary>The Rogue: an artifact deck (the one of « Visites », and of the solo mode) and its hostile.</summary>
+    public const string Rogue = "ROGUE";
     /// <summary>
     /// Robert Kadlec, « Cartographe convoité », escorted by P1 in « Le Cartographe » (a 4th cog of their
     /// cabal; a scenario's cog, not the Loups de Libus' Robert Kadlec, 1R23).
