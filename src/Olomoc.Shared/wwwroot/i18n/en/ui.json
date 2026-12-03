@@ -1164,7 +1164,7 @@
   "online.table.sight": "Line of sight",
   "online.table.sight.pick": "Line of sight: select a rouage or a hostile to see what it sees.",
   "online.table.sight.title": "What the selected rouage or hostile sees: a straight line from any point of its base to a point of another rouage or a hostile, cut by no obstructing terrain (p.9). Rouages and markers never block lines of sight; a rouage sees all around (360°). Shown to you only.",
-  "online.table.sight.count": "Line of sight: {0} of {1} in sight (a green line to each; out of sight: veiled and ringed in red).",
+  "online.table.sight.count": "Line of sight: {0} of {1} in sight (a green line to each; out of sight: veiled and ringed in red, the line dotted in red up to the terrain cutting it).",
   "online.table.ruler.help": "Drag from a point or a miniature to another to measure. As soon as a miniature is involved, from the edge of its base.",
   "online.table.ruler.edges": "{0}″ edge to edge",
   "online.table.ruler.edge": "{0}″ from the base edge",

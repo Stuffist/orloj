@@ -48,6 +48,30 @@ public static class LineOfSight
     }
 
     /// <summary>
+    /// The first point where the segment from <paramref name="a"/> to <paramref name="b"/> meets one of the
+    /// <paramref name="blocking"/> outlines (<paramref name="a"/> itself when inside one), or null: none.
+    /// </summary>
+    public static Point? FirstHit(Point a, Point b, IEnumerable<IReadOnlyList<Point>> blocking)
+    {
+        var r = b - a;
+        double? first = null;
+        foreach (var outline in blocking.Where(o => o.Count >= 3))
+        {
+            if (SoloGeometry.Inside(a, outline)) return a;
+            for (var i = 0; i < outline.Count; i++)
+            {
+                var (p, q) = (outline[i], outline[(i + 1) % outline.Count]);
+                var s = q - p;
+                var denominator = r.Cross(s);
+                if (Math.Abs(denominator) < 1e-12) continue;   // parallel: met by the sides around it
+                var (t, u) = ((p - a).Cross(s) / denominator, (p - a).Cross(r) / denominator);
+                if (t is >= 0 and <= 1 && u is >= 0 and <= 1 && (first is null || t < first)) first = t;
+            }
+        }
+        return first is { } k ? a + r * k : null;
+    }
+
+    /// <summary>
     /// The segment is not cut by the outline: it crosses none of its sides, and between the corners it passes
     /// by (or along), it stays outside.
     /// </summary>

@@ -1165,7 +1165,7 @@
   "online.table.sight": "Ligne de vue",
   "online.table.sight.pick": "Ligne de vue : sélectionnez un rouage ou une hostile pour voir ce qu’il voit.",
   "online.table.sight.title": "Ce que voit le rouage ou l’hostile sélectionné : une droite tracée de n’importe quel point de son socle à un point d’un autre rouage ou d’une hostile, qu’aucun décor obstruant ne coupe (p.9). Les rouages et marqueurs ne bloquent pas les lignes de vue ; un rouage perçoit à 360°. Affiché pour vous seul.",
-  "online.table.sight.count": "Ligne de vue : {0} sur {1} en vue (une ligne verte vers chacun ; hors de vue : voilé et cerclé de rouge).",
+  "online.table.sight.count": "Ligne de vue : {0} sur {1} en vue (une ligne verte vers chacun ; hors de vue : voilé et cerclé de rouge, la ligne en pointillés rouges jusqu’au décor qui la coupe).",
   "online.table.ruler.edges": "{0}″ bord à bord",
   "online.table.ruler.edge": "{0}″ depuis le bord du socle",
   "online.table.auras.title": "Portées autour de la pièce (depuis le bord du socle), vues des deux joueurs : touches 1 à 9 du clavier (au-dessus des lettres).",

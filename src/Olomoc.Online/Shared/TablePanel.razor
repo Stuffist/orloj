@@ -309,7 +309,8 @@ else
                     }
 
                     @* Line of sight of the selected base (👁): a line to each rouage or hostile it sees (one of
-                       the clear lines, ends on both bases) and a ring round it; the others veiled, ringed in red.
+                       the clear lines, ends on both bases) and a ring round it; the others veiled, ringed in red,
+                       the line toward them dotted in red from the edge of the base to the décor it meets first.
                        Hidden while a piece moves (js/table.js: tb-moving), drawn again from its drop. *@
                     @if (sight is not null)
                     {
@@ -323,6 +324,10 @@ else
                                 }
                                 else
                                 {
+                                    @if (target.Cut is { } cut)
+                                    {
+                                        <line class="tb-sight-cut" x1="@Num(cut.From.X)" y1="@Num(cut.From.Y)" x2="@Num(cut.To.X)" y2="@Num(cut.To.Y)" />
+                                    }
                                     <circle class="tb-sight-veil" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius)" />
                                     <circle class="tb-sight-hidden" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius + 1.5)" />
                                 }
@@ -809,8 +814,11 @@ else
 
     private sealed record SightOf(IReadOnlyList<SightTarget> Targets);
 
-    /// <summary>A base looked at: its centre, radius, and a clear line to it (null: out of sight).</summary>
-    private sealed record SightTarget(Point At, double Radius, (Point From, Point To)? Line);
+    /// <summary>
+    /// A base looked at: its centre, radius, and a clear line to it (null: out of sight); out of sight, the
+    /// line toward it from the edge of the base up to the décor in the way.
+    /// </summary>
+    private sealed record SightTarget(Point At, double Radius, (Point From, Point To)? Line, (Point From, Point To)? Cut = null);
 
     // A base that sees and is seen: a rouage or a hostile, on the Bloc (its centre on the mat), in play.
     private bool Viewer(TablePiece p)
@@ -841,7 +849,10 @@ else
         {
             var (x, y, _) = At(p);
             var (at, r) = (new Point(x, y), Radius(p));
-            return new SightTarget(at, r, LineOfSight.Witness(from, radius, at, r, blocking));
+            if (LineOfSight.Witness(from, radius, at, r, blocking) is { } line) return new SightTarget(at, r, line);
+            // Centre to centre, from the edge of the base: up to the first décor met (always one, or it would see).
+            var edge = from + (at - from).Unit * radius;
+            return new SightTarget(at, r, null, LineOfSight.FirstHit(edge, at, blocking) is { } hit ? (edge, hit) : null);
         }).ToList();
         _sightDrawn = (key, new(targets));
         return _sightDrawn.Value.Sight;

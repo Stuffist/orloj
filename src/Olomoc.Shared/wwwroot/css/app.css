@@ -1246,6 +1246,7 @@ body {
 .tb-sight-seen { fill: none; stroke: #6fdc8c; stroke-width: 1.2; }
 .tb-sight-veil { fill: rgba(13, 16, 19, .55); }
 .tb-sight-hidden { fill: none; stroke: #e0554f; stroke-width: 1; stroke-dasharray: 1.5 1.5; }
+.tb-sight-cut { stroke: #e0554f; stroke-width: .7; stroke-dasharray: 2 1.5; stroke-linecap: round; opacity: .9; }
 .tb-moving .tb-sight { display: none; }
 .tb-status { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0 0; }
 .tb-items { display: flex; flex-direction: column; gap: .25rem; }

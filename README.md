@@ -851,7 +851,8 @@ connection.
   - **Line of sight** (👁, a switch of the toolbar between the mat's choice and the ruler, for the
     viewer only, spectators too; rulebook p.9): on, the selected rouage or hostile gets a green line
     to each other rouage (both sides) and hostile it sees, ringed in
-    green, the others veiled and ringed in red, and the count under the mat. Seen: a straight line from
+    green, the others veiled and ringed in red, the line toward them dotted in red from the edge of the
+    base up to the first obstructing décor in the way (nothing beyond), and the count under the mat. Seen: a straight line from
     any point of its base to any point of the other's crosses no obstructing terrain (its outline;
     grazing it does not count); rouages and markers never block, 360°. The line drawn is one of the
     clear lines found (`Solo/LineOfSight.cs`: centre to centre, the tangents common to both bases, the

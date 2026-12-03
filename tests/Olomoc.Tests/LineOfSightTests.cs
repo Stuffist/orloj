@@ -89,6 +89,18 @@ public class LineOfSightTests
     }
 
     [Fact]
+    public void FirstHit_Is_Where_The_Line_Meets_The_Nearest_Decor()
+    {
+        var (a, b) = (new Point(50, 200), new Point(350, 200));
+        // Two walls on the way: the nearer one stops the line, at its near side.
+        var hit = LineOfSight.FirstHit(a, b, [Box(250, 100, 270, 300), Box(190, 100, 210, 300)]);
+        Assert.Equal(new Point(190, 200), hit);
+        Assert.Null(LineOfSight.FirstHit(a, b, [Box(190, 100, 210, 150)]));
+        // Starting inside a décor: right there.
+        Assert.Equal(a, LineOfSight.FirstHit(a, b, [Box(40, 190, 60, 210)]));
+    }
+
+    [Fact]
     public void A_Line_Through_Two_Corners_Of_A_Box_Is_Cut()
     {
         // The diagonal of a square: it touches no side through, but goes inside.
