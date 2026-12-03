@@ -1,8 +1,8 @@
+@inherits LocalizedComponent
 @* "Play online", on the Play page when no game is in progress: create a lobby (suggested name: the
    account's, otherwise the last one used on the device; left empty, a random name; cabal chosen in
    the lobby), and resume the games followed on this device. The lobby created becomes the current
    game. *@
-@implements IDisposable
 @inject LocalizationService L
 @inject OnlineLauncher Launcher
 @inject MyGames Games
@@ -47,7 +47,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
         await L.EnsureLoadedAsync();
         await Games.EnsureLoadedAsync();
         _name = await Games.KnownNameAsync() ?? "";
@@ -61,8 +60,4 @@
         try { _problems = await Launcher.CreateAsync(_name.Trim().Length > 0 ? _name : _random); }
         finally { _busy = false; }
     }
-
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnLanguageChanged;
 }

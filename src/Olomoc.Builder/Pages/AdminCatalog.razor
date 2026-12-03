@@ -1,4 +1,5 @@
 @page "/builder/admin"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
 @using Olomoc.Tournaments
 @implements IDisposable
@@ -173,7 +174,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         Accounts.Changed += OnAccountChanged;
         await Task.WhenAll(L.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync());
         await LoadAsync();
@@ -343,8 +343,6 @@ else
 
     private string LanguageName(string code) => L.Languages.FirstOrDefault(l => l.Code == code)?.Name ?? code;
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
     private void OnAccountChanged() => InvokeAsync(async () =>
     {
         if (!_loaded) await LoadAsync();
@@ -353,7 +351,6 @@ else
 
     public void Dispose()
     {
-        L.Changed -= OnChanged;
         Accounts.Changed -= OnAccountChanged;
     }
 }

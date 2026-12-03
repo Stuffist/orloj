@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
+using Olomoc.Services;
 
 namespace Olomoc.Pairings.Services;
 
@@ -18,7 +18,6 @@ public sealed class MyZoneEntries(IJSRuntime js)
 {
     private const string StorageKey = "olomoc.zones";
     private const int MaxEntries = 500;
-    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     private sealed record Stored(List<MyZone> Zones, List<MyZoneEntry> Entries);
 
@@ -69,19 +68,8 @@ public sealed class MyZoneEntries(IJSRuntime js)
 
     private async Task LoadAsync()
     {
-        try
-        {
-            var json = await js.InvokeAsync<string?>("localStorage.getItem", StorageKey);
-            if (!string.IsNullOrEmpty(json) && JsonSerializer.Deserialize<Stored>(json, JsonOpts) is { } data)
-                _data = new(data.Zones ?? new(), data.Entries ?? new());
-        }
-        catch (JSException) { /* storage unavailable */ }
-        catch (JsonException) { /* unreadable content: ignored */ }
+        if (await js.ReadJsonAsync<Stored>(StorageKey) is { } data) _data = new(data.Zones ?? new(), data.Entries ?? new());
     }
 
-    private async Task StoreAsync()
-    {
-        try { await js.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(_data, JsonOpts)); }
-        catch (JSException) { /* private browsing…: as long as the tab lives */ }
-    }
+    private Task StoreAsync() => js.WriteJsonAsync(StorageKey, _data);
 }

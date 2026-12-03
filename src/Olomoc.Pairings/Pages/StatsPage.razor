@@ -1,4 +1,5 @@
 @page "/stats"
+@inherits LocalizedComponent
 @implements IDisposable
 @inject LocalizationService L
 @inject CatalogService Catalog
@@ -114,7 +115,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         Accounts.Changed += OnChanged;
         await Task.WhenAll(L.EnsureLoadedAsync(), Catalog.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync());
     }
@@ -142,7 +142,6 @@ else
 
     public void Dispose()
     {
-        L.Changed -= OnChanged;
         Accounts.Changed -= OnChanged;
     }
 

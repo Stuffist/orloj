@@ -1,6 +1,6 @@
+@inherits LocalizedComponent
 @* End of the header: language choice, valid for the whole site. The menu is in AppNav. *@
 @inject LocalizationService L
-@implements IDisposable
 
 @if (L.Loaded && L.Languages.Count > 1)
 {
@@ -18,13 +18,8 @@
 @code {
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         await L.EnsureLoadedAsync();          // shown as soon as the languages are loaded
     }
 
     private Task OnLanguageChanged(ChangeEventArgs e) => L.SetLanguageAsync(e.Value?.ToString() ?? "");
-
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnChanged;
 }

@@ -1,3 +1,4 @@
+@inherits LocalizedComponent
 @* Site menu: builder, play (dot if a game is in progress; online games included), tournaments, statistics, zones,
    editor (editors and admins), admin panel (admins), account. Desktop: tabs under the header; phone: bar
    fixed at the bottom of the screen, without the editor or the panel (in "My account"). Links inside the app: no
@@ -42,7 +43,6 @@
 @code {
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         Accounts.Changed += OnChanged;
         Games.Changed += OnChanged;
         Nav.LocationChanged += OnLocationChanged;
@@ -104,7 +104,6 @@
 
     public void Dispose()
     {
-        L.Changed -= OnChanged;
         Accounts.Changed -= OnChanged;
         Games.Changed -= OnChanged;
         Nav.LocationChanged -= OnLocationChanged;

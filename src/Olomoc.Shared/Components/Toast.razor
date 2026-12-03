@@ -1,0 +1,33 @@
+@* A short message at the bottom of the page (Show), gone after a few seconds or on a click; Actions:
+   buttons beside it (their clicks do not close it). *@
+
+@if (_message is not null)
+{
+    <div class="toast" role="status" aria-live="polite" @key="_id" @onclick="() => Show(null)">
+        <span>@_message</span>
+        @Actions
+    </div>
+}
+
+@code {
+    [Parameter] public int Milliseconds { get; set; } = 5000;
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private string? _message;
+    private int _id;
+
+    /// <summary>Shows the message (null or empty: hides the current one).</summary>
+    public void Show(string? message)
+    {
+        var id = ++_id;
+        _message = string.IsNullOrWhiteSpace(message) ? null : message;
+        StateHasChanged();
+        if (_message is null) return;
+        _ = Task.Delay(Milliseconds).ContinueWith(_ => InvokeAsync(() =>
+        {
+            if (_id != id) return;
+            _message = null;
+            StateHasChanged();
+        }));
+    }
+}

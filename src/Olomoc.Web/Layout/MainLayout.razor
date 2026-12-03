@@ -9,6 +9,7 @@
 
 <PageTitle>@(L.Loaded ? L.Ui(Title) : "Orloj")</PageTitle>
 
+<CascadingValue Value="L.Current" Name="@LocalizedComponent.CascadeName">
 <div class="app-shell@(IsWindow ? " compact" : null)">
     <header class="app-header">
         <a class="mark" href="@(Section == "online" ? "builder/play" : Section + "/")" title="@(L.Loaded ? L.Ui(Home) : null)"></a>
@@ -31,6 +32,7 @@
     }
     <main>@Body</main>
 </div>
+</CascadingValue>
 
 @code {
     protected override async Task OnInitializedAsync()

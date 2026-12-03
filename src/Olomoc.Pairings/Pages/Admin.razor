@@ -253,19 +253,12 @@ else
         <button class="btn danger" disabled="@_busy" @onclick="DeleteAsync">@L.Ui("pairings.admin.delete")</button>
     </section>
 
-    @if (_toast is not null)
-    {
-        <div class="toast" role="status" aria-live="polite" @key="_toastId" @onclick="() => _toast = null">
-            <span>@_toast</span>
-        </div>
-    }
+    <Toast @ref="_toast" Milliseconds="6000" />
 }
 
 @code {
-    private const int ToastMilliseconds = 6000;
     private bool _busy;
-    private string? _toast;
-    private int _toastId;
+    private Toast? _toast;
 
     // Arrival right after creation (?created=true): "Keep this link" box.
     [SupplyParameterFromQuery(Name = "created")] public bool Created { get; set; }
@@ -306,7 +299,7 @@ else
         try
         {
             var result = await action();
-            Toast(result.Ok ? report?.Invoke(result.Value) : string.Join(" ", result.Problems.Select(L.Describe)));
+            Notify(result.Ok ? report?.Invoke(result.Value) : string.Join(" ", result.Problems.Select(L.Describe)));
             await RefreshAsync();
             return result.Ok;
         }
@@ -384,7 +377,7 @@ else
             if (!registered.Ok) return registered.Problems;
         }
         _playerForm = null;
-        Toast(L.Ui(edited is null ? "pairings.admin.added" : "pairings.admin.edited", request.Name));
+        Notify(L.Ui(edited is null ? "pairings.admin.added" : "pairings.admin.edited", request.Name));
         await RefreshAsync();
         StateHasChanged();                  // sent from the form (child component): the list comes back
         return Array.Empty<Problem>();
@@ -440,7 +433,7 @@ else
         var result = await Api.SetScenariosAsync(Code, scenarios, Token);
         if (result.Ok)
         {
-            Toast(L.Ui("pairings.scenarios.saved"));
+            Notify(L.Ui("pairings.scenarios.saved"));
             await RefreshAsync();
             StateHasChanged();
         }
@@ -486,7 +479,7 @@ else
         if (typed is null) return;
         if (!string.Equals(typed.Trim(), View.Code, StringComparison.OrdinalIgnoreCase))
         {
-            Toast(L.Ui("pairings.admin.delete.mismatch"));
+            Notify(L.Ui("pairings.admin.delete.mismatch"));
             return;
         }
         _busy = true;
@@ -495,7 +488,7 @@ else
             var result = await Api.DeleteAsync(Code, Token);
             if (!result.Ok)
             {
-                Toast(string.Join(" ", result.Problems.Select(L.Describe)));
+                Notify(string.Join(" ", result.Problems.Select(L.Describe)));
                 return;
             }
             await Mine.ForgetAsync(Code);
@@ -517,19 +510,8 @@ else
         var result = await Api.ExportAsync(Code, Token);
         if (result.Value is { } json)
             await JS.InvokeVoidAsync("olomoc.download", $"tournoi-{Code.ToLowerInvariant()}.json", json, "application/json");
-        else Toast(string.Join(" ", result.Problems.Select(L.Describe)));
+        else Notify(string.Join(" ", result.Problems.Select(L.Describe)));
     }
 
-    private void Toast(string? message)
-    {
-        var id = ++_toastId;
-        _toast = string.IsNullOrWhiteSpace(message) ? null : message;
-        if (_toast is null) return;
-        _ = Task.Delay(ToastMilliseconds).ContinueWith(_ => InvokeAsync(() =>
-        {
-            if (_toastId != id) return;
-            _toast = null;
-            StateHasChanged();
-        }));
-    }
+    private void Notify(string? message) => _toast?.Show(message);
 }

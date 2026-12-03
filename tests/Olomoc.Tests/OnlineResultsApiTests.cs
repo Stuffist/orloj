@@ -15,6 +15,7 @@ using Olomoc.Tournaments.Stats;
 using Olomoc.Zones;
 using Xunit;
 using static Olomoc.Tests.TestServers;
+using static Olomoc.Tests.HubCalls;
 
 namespace Olomoc.Tests;
 
@@ -32,24 +33,10 @@ public sealed class OnlineResultsApiTests : IAsyncDisposable
 
     private Task<HubConnection> Connect(WebApplicationFactory<Program> server) => _servers.Hub(server);
 
-    private static Task<OnlineView?> View(HubConnection hub) => hub.InvokeAsync<OnlineView?>("GetView");
-
-    private static async Task Ok(HubConnection hub, OnlineCommand command)
-    {
-        var r = await hub.InvokeAsync<OnlineResult>("Send", command);
-        Assert.True(r.Ok, string.Join(", ", r.Problems.Select(p => p.Key)));
-    }
-
     /// <summary>Both players joined and ready: initiative rolled, agenda chosen, then a Bile at 3 for seat 1 (game over).</summary>
     private static async Task PlayToTheEnd(HubConnection a, HubConnection b, int vpA = 0)
     {
-        for (var i = 0; i < 50 && (await View(a))!.Step == OnlineStep.Initiative; i++)
-        {
-            await Ok(a, new(OnlineCommandType.RollInitiative));
-            await Ok(b, new(OnlineCommandType.RollInitiative));
-        }
-        var view = (await View(a))!;
-        await Ok(view.First == view.Me ? a : b, new(OnlineCommandType.ChooseAgenda, "VISITS"));
+        await StartAsync(a, b);
 
         var mine = (await View(a))!.Mine!;
         var state = GameSession.FromJson(GameSession.ToJson(mine.State!))!;

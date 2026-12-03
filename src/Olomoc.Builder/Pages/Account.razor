@@ -1,4 +1,5 @@
 @page "/builder/account"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
 @using Olomoc.Accounts
 @implements IDisposable
@@ -234,7 +235,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         Accounts.Changed += OnChanged;
         Library.Changed += OnLibraryChanged;
         await Task.WhenAll(L.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync(), Library.EnsureLoadedAsync());
@@ -335,7 +335,6 @@ else
 
     public void Dispose()
     {
-        L.Changed -= OnChanged;
         Accounts.Changed -= OnChanged;
         Library.Changed -= OnLibraryChanged;
     }

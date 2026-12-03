@@ -3,9 +3,8 @@
 @inject LocalizationService L
 @inject CatalogService Catalog
 @inject CabalLibrary Library
-@inject IJSRuntime JS
-@implements IAsyncDisposable
 
+<BrowserEvent Event="@BrowserEvent.Visible" Then="OnPageVisibleAsync" />
 <form class="tn-form" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true">
     <div class="tn-fields">
         <div class="field grow">
@@ -62,33 +61,10 @@
 
     // Back on the tab (after "Compose…" in the builder): "My cabals" read again.
     private int _libraryVersion;
-    private DotNetObjectReference<RegistrationForm>? _self;
-    private int? _visibilityHandler;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        _self = DotNetObjectReference.Create(this);
-        try { _visibilityHandler = await JS.InvokeAsync<int>("olomoc.onVisible", _self, nameof(OnPageVisibleAsync)); }
-        catch (JSException) { /* without script: the list is read again at the next load */ }
-    }
-
-    [JSInvokable]
-    public async Task OnPageVisibleAsync()
+    private async Task OnPageVisibleAsync()
     {
         await Library.ReloadAsync();
         _libraryVersion++;
-        StateHasChanged();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_visibilityHandler is { } id)
-        {
-            try { await JS.InvokeVoidAsync("olomoc.off", id); }
-            catch (Exception e) when (e is JSException or JSDisconnectedException) { }
-        }
-        _self?.Dispose();
     }
 
     protected override void OnInitialized()

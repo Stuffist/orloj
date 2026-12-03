@@ -1,5 +1,5 @@
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Shared
-@implements IDisposable
 @inject CatalogService Catalog
 @inject LocalizationService L
 
@@ -124,12 +124,6 @@
     [Parameter] public IReadOnlyList<Cog?> CabalCogs { get; set; } = new Cog?[3];
     [Parameter] public IReadOnlyList<Equipment?> CabalEquipment { get; set; } = new Equipment?[3];
     [Parameter] public string? CabalFaction { get; set; }
-
-    // The component follows the language itself (the page hosting it does not necessarily re-render).
-    protected override void OnInitialized() => L.Changed += OnLanguageChanged;
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-    public void Dispose() => L.Changed -= OnLanguageChanged;
-
 
     // Card text, styled if it falls back to the reference language for lack of a translation.
     private RenderFragment Text(Localized text) => @<span class="@(text.IsFallback ? "untranslated" : null)"

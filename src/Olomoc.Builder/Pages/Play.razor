@@ -1,6 +1,6 @@
 @page "/builder/play"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
-@implements IAsyncDisposable
 @inject CatalogService Catalog
 @inject LocalizationService L
 @inject GameStore Games
@@ -8,6 +8,8 @@
 @inject IJSRuntime JS
 @inject CabalExporter Exporter
 @inject OnlineLauncher Launcher
+
+<BrowserEvent Event="@BrowserEvent.UndoKey" Then="UndoKey" />
 
 @if (!_ready)
 {
@@ -103,28 +105,23 @@ else
         <button class="btn danger" @onclick="AbandonAsync">@L.Ui("play.abandon")</button>
     </section>
 
-    @if (_toast is not null)
-    {
-        <div class="toast" role="status" aria-live="polite" @key="_toastId" @onclick="() => _toast = null">
-            <span>@_toast</span>
+    <Toast @ref="_toast">
+        <Actions>
             @if (game.CanUndo)
             {
                 <button class="btn small" @onclick="Undo" @onclick:stopPropagation="true">↶ @L.Ui("play.undo")</button>
             }
-        </div>
-    }
+        </Actions>
+    </Toast>
 }
 
 @code {
     private bool _ready;
     // Notification: report of the last action, cleared after a few seconds or when tapped.
-    private const int ToastMilliseconds = 5000;
-    private string? _toast;
-    private int _toastId;
+    private Toast? _toast;
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
         await Games.EnsureLoadedAsync();
@@ -152,41 +149,15 @@ else
         try
         {
             var problems = await Launcher.CreateAsync(null, Exporter.FromGame(game.State, Catalog));
-            if (problems.Count > 0) Toast(string.Join(" ", problems.Select(L.Describe)));
+            if (problems.Count > 0) Notify(string.Join(" ", problems.Select(L.Describe)));
         }
         finally { _opening = false; }
     }
 
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-
     // Ctrl+Z (⌘Z), outside the text fields: the same undo as the button.
-    private DotNetObjectReference<Play>? _self;
-    private int? _undoKey;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    private async Task UndoKey()
     {
-        if (!firstRender) return;
-        _self = DotNetObjectReference.Create(this);
-        _undoKey = await JS.InvokeAsync<int>("olomoc.onUndoKey", _self, nameof(UndoKey));
-    }
-
-    [JSInvokable]
-    public async Task UndoKey()
-    {
-        if (Games.Session is not { CanUndo: true }) return;
-        await Undo();
-        StateHasChanged();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        L.Changed -= OnLanguageChanged;
-        if (_undoKey is { } id)
-        {
-            try { await JS.InvokeVoidAsync("olomoc.off", id); }
-            catch (JSDisconnectedException) { }
-        }
-        _self?.Dispose();
+        if (Games.Session is { CanUndo: true }) await Undo();
     }
 
     private bool _wasOver;                             // to announce the end of the game only once
@@ -198,7 +169,7 @@ else
         if (game.IsOver && !_wasOver)
             message = (message is null ? "" : message + " ") + L.Ui(OverKey(game));
         _wasOver = game.IsOver;
-        Toast(message);
+        Notify(message);
     }
 
     // Bile at 3 (defeat) before hunt at 3, before the end of cycle 4 (rulebook p.17, p.36).
@@ -215,25 +186,14 @@ else
         return ChangedAsync(null);
     }
 
-    private void Toast(string? message)
-    {
-        var id = ++_toastId;
-        _toast = message;
-        if (message is null) return;
-        _ = Task.Delay(ToastMilliseconds).ContinueWith(_ => InvokeAsync(() =>
-        {
-            if (_toastId != id) return;
-            _toast = null;
-            StateHasChanged();
-        }));
-    }
+    private void Notify(string? message) => _toast?.Show(message);
 
     private async Task Undo()
     {
         Games.Session!.Undo();
         _wasOver = Games.Session.IsOver;
         await Games.SaveAsync();
-        Toast(null);
+        Notify(null);
     }
 
     private async Task EndCycle()

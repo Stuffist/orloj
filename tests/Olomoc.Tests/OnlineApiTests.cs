@@ -8,6 +8,7 @@ using Olomoc.Services;
 using Olomoc.Tournaments;
 using Xunit;
 using static Olomoc.Tests.TestServers;
+using static Olomoc.Tests.HubCalls;
 
 namespace Olomoc.Tests;
 
@@ -21,17 +22,6 @@ public sealed class OnlineApiTests : IAsyncDisposable
     private WebApplicationFactory<Program> Server() => _servers.Start();
 
     private Task<HubConnection> Connect(WebApplicationFactory<Program> server) => _servers.Hub(server);
-
-    private static Task<OnlineJoin> Join(HubConnection hub, string code, string? token) =>
-        hub.InvokeAsync<OnlineJoin>("Join", code, token);
-
-    private static Task<OnlineView?> View(HubConnection hub) => hub.InvokeAsync<OnlineView?>("GetView");
-
-    private static async Task Ok(HubConnection hub, OnlineCommand command)
-    {
-        var r = await hub.InvokeAsync<OnlineResult>("Send", command);
-        Assert.True(r.Ok, string.Join(", ", r.Problems.Select(p => p.Key)));
-    }
 
     [Fact]
     public async Task Free_game_end_to_end()
@@ -60,14 +50,7 @@ public sealed class OnlineApiTests : IAsyncDisposable
         await Ok(b, new(OnlineCommandType.SetReady, Flag: true));
         Assert.Equal("A", (await View(b))!.Seats[0].Cabal!.Name);
 
-        // Initiative: roll on both sides until there is a winner (tie: roll again).
-        for (var i = 0; i < 50 && (await View(a))!.Step == OnlineStep.Initiative; i++)
-        {
-            await Ok(a, new(OnlineCommandType.RollInitiative));
-            await Ok(b, new(OnlineCommandType.RollInitiative));
-        }
-        var first = (await View(a))!.First!.Value;
-        await Ok(first == 0 ? a : b, new(OnlineCommandType.ChooseAgenda, "VISITS"));
+        await StartAsync(a, b);
         Assert.Equal(OnlineStep.Cycle, (await View(a))!.Step);
 
         // A wounds one of their cogs: B and the spectator see it.

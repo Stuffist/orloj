@@ -1,5 +1,5 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
+using Olomoc.Services;
 
 namespace Olomoc.Pairings.Services;
 
@@ -15,7 +15,6 @@ public sealed record MyTournament(string Code, string Name, string? OrganizerTok
 public sealed class MyTournaments(IJSRuntime js)
 {
     private const string StorageKey = "olomoc.tournaments";
-    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     private Task? _loading;
     private List<MyTournament> _items = new();
@@ -53,21 +52,8 @@ public sealed class MyTournaments(IJSRuntime js)
 
     private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
-    private async Task LoadAsync()
-    {
-        try
-        {
-            var json = await js.InvokeAsync<string?>("localStorage.getItem", StorageKey);
-            if (!string.IsNullOrEmpty(json))
-                _items = JsonSerializer.Deserialize<List<MyTournament>>(json, JsonOpts)?.OrderByDescending(t => t.SeenAt).ToList() ?? new();
-        }
-        catch (JSException) { /* storage unavailable */ }
-        catch (JsonException) { /* unreadable content: ignored */ }
-    }
+    private async Task LoadAsync() =>
+        _items = (await js.ReadJsonAsync<List<MyTournament>>(StorageKey))?.OrderByDescending(t => t.SeenAt).ToList() ?? new();
 
-    private async Task StoreAsync()
-    {
-        try { await js.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(_items, JsonOpts)); }
-        catch (JSException) { /* private browsing…: as long as the tab lives */ }
-    }
+    private Task StoreAsync() => js.WriteJsonAsync(StorageKey, _items);
 }

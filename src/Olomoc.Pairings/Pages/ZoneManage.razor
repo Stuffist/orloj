@@ -1,6 +1,6 @@
 @page "/bloc/new"
 @page "/bloc/{Code}/manage"
-@implements IDisposable
+@inherits LocalizedComponent
 @inject LocalizationService L
 @inject AccountService Accounts
 @inject ZoneApi Api
@@ -167,7 +167,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         await Task.WhenAll(L.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync());
         if (!IsNew)
         {
@@ -191,10 +190,6 @@ else
         }
         _ready = true;
     }
-
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnChanged;
 
     private static DateOnly? ParseDate(ChangeEventArgs e) => DateOnly.TryParse(e.Value?.ToString(), out var d) ? d : null;
 

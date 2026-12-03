@@ -1,0 +1,40 @@
+@* Calls Then on a browser event (olomoc.js), while the component is on the page; nothing shown. Without
+   the script (prerendering, an old cached copy): nothing. *@
+@implements IAsyncDisposable
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@code {
+    /// <summary>
+    /// The olomoc.js subscription: <see cref="Visible"/> (back on the tab), <see cref="UndoKey"/>
+    /// (Ctrl+Z, ⌘Z, outside the text fields).
+    /// </summary>
+    [Parameter, EditorRequired] public string Event { get; set; } = "";
+    [Parameter] public EventCallback Then { get; set; }
+
+    public const string Visible = "onVisible", UndoKey = "onUndoKey";
+
+    private DotNetObjectReference<BrowserEvent>? _self;
+    private int? _id;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _self = DotNetObjectReference.Create(this);
+        try { _id = await JS.InvokeAsync<int>("olomoc." + Event, _self, nameof(Raised)); }
+        catch (JSException) { }
+    }
+
+    [JSInvokable]
+    public Task Raised() => Then.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_id is { } id)
+        {
+            try { await JS.InvokeVoidAsync("olomoc.off", id); }
+            catch (Exception e) when (e is JSException or JSDisconnectedException) { }
+        }
+        _self?.Dispose();
+    }
+}

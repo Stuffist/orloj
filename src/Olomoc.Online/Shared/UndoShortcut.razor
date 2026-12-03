@@ -1,35 +1,13 @@
-@implements IAsyncDisposable
-@inject IJSRuntime JS
-
 @* Ctrl+Z (⌘Z) in a page of the game, outside the text fields: the player's undo, as its buttons
    (UndoButton). Once per page (the game, and each detached window), nothing shown. *@
+
+<BrowserEvent Event="@BrowserEvent.UndoKey" Then="UndoAsync" />
 
 @code {
     [Parameter, EditorRequired] public OnlineView View { get; set; } = default!;
     [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
 
-    private DotNetObjectReference<UndoShortcut>? _self;
-    private int? _handler;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        _self = DotNetObjectReference.Create(this);
-        _handler = await JS.InvokeAsync<int>("olomoc.onUndoKey", _self, nameof(UndoKey));
-    }
-
-    [JSInvokable]
-    public Task UndoKey() => View is { Me: not null, Mine.CanUndo: true } && View.Step is not (OnlineStep.Lobby or OnlineStep.Finished)
+    private Task UndoAsync() => View is { Me: not null, Mine.CanUndo: true } && View.Step is not (OnlineStep.Lobby or OnlineStep.Finished)
         ? Send(new(OnlineCommandType.Undo))
         : Task.CompletedTask;
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_handler is { } id)
-        {
-            try { await JS.InvokeVoidAsync("olomoc.off", id); }
-            catch (JSDisconnectedException) { }
-        }
-        _self?.Dispose();
-    }
 }

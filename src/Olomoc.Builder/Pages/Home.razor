@@ -1,4 +1,5 @@
 @page "/builder"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
 @implements IDisposable
 @inject CatalogService Catalog
@@ -507,9 +508,8 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
-        Library.Changed += OnLanguageChanged;          // account cabals arrived, other account…
-        Accounts.Changed += OnLanguageChanged;
+        Library.Changed += OnLibraryChanged;          // account cabals arrived, other account…
+        Accounts.Changed += OnLibraryChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
         await Games.EnsureLoadedAsync();
@@ -542,14 +542,13 @@ else
         StateHasChanged();
     }
 
-    // Texts are resolved at render time: a language change (or the account's cabals) only needs a re-render.
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    // "My cabals" or the account changed: shown again.
+    private void OnLibraryChanged() => InvokeAsync(StateHasChanged);
 
     public void Dispose()
     {
-        L.Changed -= OnLanguageChanged;
-        Library.Changed -= OnLanguageChanged;
-        Accounts.Changed -= OnLanguageChanged;
+        Library.Changed -= OnLibraryChanged;
+        Accounts.Changed -= OnLibraryChanged;
     }
 
     private static int RankIndex(int rank) => rank - 1;
@@ -729,19 +728,7 @@ else
     private string CardsLink => $"builder/cards?c={Uri.EscapeDataString(CardSheet.Encode(_cogs, _equipment))}"
         + (string.IsNullOrWhiteSpace(_cabalName) ? "" : $"&name={Uri.EscapeDataString(_cabalName.Trim())}");
 
-    private async Task CopyAsync(string content)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", content);
-            _copied = content;
-        }
-        catch (JSException)
-        {
-            // Clipboard unavailable (insecure context, refusal): the text stays selectable.
-            _copied = null;
-        }
-    }
+    private async Task CopyAsync(string content) => _copied = await JS.CopyAsync(content) ? content : null;
 
     // ---- Save ----
 

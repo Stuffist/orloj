@@ -1,4 +1,5 @@
 @page "/builder/control"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
 @using Olomoc.Accounts
 @using Olomoc.Zones
@@ -179,7 +180,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         Accounts.Changed += OnAccountChanged;
         await Task.WhenAll(L.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync());
         if (Accounts.Current is { IsAdmin: true }) await RefreshAsync();
@@ -291,8 +291,6 @@ else
         await RefreshAsync();
     }
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
     // Sign-in from this page (or session closed): figures loaded or hidden.
     private void OnAccountChanged() => InvokeAsync(async () =>
     {
@@ -302,7 +300,6 @@ else
 
     public void Dispose()
     {
-        L.Changed -= OnChanged;
         Accounts.Changed -= OnAccountChanged;
     }
 }

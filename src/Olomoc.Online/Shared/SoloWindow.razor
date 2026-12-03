@@ -1,3 +1,4 @@
+@inherits LocalizedComponent
 @* A panel of the solo game alone (both sides, "Hors Bloc"): window detached from the solo page
    (?window=true, compact header), on another screen. The game is the device's (localStorage), each
    window its own copy, taken back when another one saves it. *@
@@ -39,7 +40,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         Side.Use(Channel);
         Channel.Changed += OnSoloChanged;
         await L.EnsureLoadedAsync();
@@ -71,8 +71,6 @@ else
 
     private void Report(IReadOnlyList<Problem>? problems) => _problems = problems;
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
     private Task OnSoloChanged() => InvokeAsync(async () =>
     {
         await RefreshAsync();
@@ -81,7 +79,6 @@ else
 
     public void Dispose()
     {
-        L.Changed -= OnChanged;
         Channel.Changed -= OnSoloChanged;
         Side.Use(null);
     }

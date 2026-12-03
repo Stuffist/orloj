@@ -1,4 +1,5 @@
 @page "/pairings"
+@inherits LocalizedComponent
 @inject LocalizationService L
 @inject CatalogService Catalog
 @inject TournamentApi Api
@@ -6,7 +7,6 @@
 @inject MyTournaments Mine
 @inject NavigationManager Nav
 @inject IJSRuntime JS
-@implements IDisposable
 
 @if (!_ready)
 {
@@ -165,7 +165,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
         await Mine.EnsureLoadedAsync();
@@ -174,10 +173,6 @@ else
             .OrderByDescending(z => z.Status == ZoneStatus.Open).ThenBy(z => z.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         _ready = true;
     }
-
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnLanguageChanged;
 
     private void OnDateChanged(ChangeEventArgs e) =>
         _date = DateOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;

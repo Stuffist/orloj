@@ -1,3 +1,4 @@
+@inherits LocalizedComponent
 @* A panel of an online game alone (both sides, "Hors Bloc", the table): window detached from the game
    (?window=true, compact header), to place on another screen. It joins with the seat's token kept on
    the device (same site), on its own connection: the player's side stays editable there (MySide);
@@ -60,7 +61,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
         await Games.EnsureLoadedAsync();
@@ -97,7 +97,6 @@ else
 
     public async ValueTask DisposeAsync()
     {
-        L.Changed -= OnChanged;
         Hub.Changed -= OnServerChanged;
         Hub.StatusChanged -= OnChanged;
         await Hub.LeaveAsync();

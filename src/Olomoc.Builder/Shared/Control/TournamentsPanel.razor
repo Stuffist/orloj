@@ -164,13 +164,5 @@
         await RunAsync(() => Api.DeleteTournamentAsync(t.Code), _ => L.Ui("control.tournaments.deleted", t.Name));
     }
 
-    private async Task CopyAsync(string text)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
-            _copied = true;
-        }
-        catch (JSException) { _copied = false; }   // clipboard unavailable: the link stays selectable
-    }
+    private async Task CopyAsync(string text) => _copied = await JS.CopyAsync(text);
 }

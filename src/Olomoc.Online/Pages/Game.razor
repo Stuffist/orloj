@@ -1,4 +1,5 @@
 @page "/online/g/{Code}"
+@inherits LocalizedComponent
 @implements IAsyncDisposable
 @inject LocalizationService L
 @inject CatalogService Catalog
@@ -132,7 +133,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
         Side.Changed += OnSideChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
@@ -199,7 +199,6 @@ else
             <CampsPanel View="v" Send="SendAsync"><HeadContent>@detach</HeadContent></CampsPanel>
         </DetachablePanel>;
 
-
     // Back to the lobby (names and cabals kept), after a confirmation: the setup, the mat, the cards and the sheets are lost.
     private async Task RestartAsync()
     {
@@ -260,19 +259,12 @@ else
         await RefreshAsync(force: !result.Ok);
     }
 
-    private async Task CopyAsync(string text)
-    {
-        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); }
-        catch (JSException) { /* clipboard unavailable: the link stays displayed */ }
-    }
-
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+    private Task CopyAsync(string text) => JS.CopyAsync(text);
 
     private void OnSideChanged() => InvokeAsync(StateHasChanged);
 
     public async ValueTask DisposeAsync()
     {
-        L.Changed -= OnLanguageChanged;
         Side.Changed -= OnSideChanged;
         Hub.Changed -= OnServerChanged;
         Hub.StatusChanged -= OnStatusChanged;

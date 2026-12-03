@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
 using Olomoc.Accounts;
 using Olomoc.Models;
@@ -38,7 +37,6 @@ public sealed class CabalLibrary
 {
     private const string StorageKey = "olomoc.cabals", DeletedKey = "olomoc.cabals.deleted", OwnerKey = "olomoc.cabals.account";
 
-    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     private readonly IJSRuntime _js;
     private readonly ICabalCloud? _cloud;
@@ -262,26 +260,13 @@ public sealed class CabalLibrary
     private static bool SameName(string? a, string? b) =>
         CabalSyncRules.Key(a ?? "") == CabalSyncRules.Key(b ?? "");
 
-    private async Task<T?> ReadAsync<T>(string key) where T : class
-    {
-        try
-        {
-            var json = await _js.InvokeAsync<string?>("localStorage.getItem", key);
-            return string.IsNullOrEmpty(json) ? null : JsonSerializer.Deserialize<T>(json, JsonOpts);
-        }
-        catch (JSException) { return null; }      // storage unavailable: no save
-        catch (JsonException) { return null; }    // unreadable content: ignored, overwritten at the next save
-    }
+    private Task<T?> ReadAsync<T>(string key) where T : class => _js.ReadJsonAsync<T>(key);
 
     private async Task StoreAsync()
     {
-        try
-        {
-            await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(_cabals, JsonOpts));
-            await _js.InvokeVoidAsync("localStorage.setItem", DeletedKey, JsonSerializer.Serialize(_deleted, JsonOpts));
-            if (_owner is not null) await _js.InvokeVoidAsync("localStorage.setItem", OwnerKey, JsonSerializer.Serialize(_owner, JsonOpts));
-        }
-        catch (JSException) { /* private browsing…: the save lives as long as the tab */ }
+        await _js.WriteJsonAsync(StorageKey, _cabals);
+        await _js.WriteJsonAsync(DeletedKey, _deleted);
+        if (_owner is not null) await _js.WriteJsonAsync(OwnerKey, _owner);
     }
 
     /// <summary>Cabal deleted on this device, deletion not sent to the account yet.</summary>

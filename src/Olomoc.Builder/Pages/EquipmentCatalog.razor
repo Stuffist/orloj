@@ -1,4 +1,5 @@
 @page "/builder/equipment"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
 @implements IAsyncDisposable
 @inject CatalogService Catalog
@@ -27,7 +28,6 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
         try
@@ -49,11 +49,8 @@ else
 
     private void ReadDraft(string? value) => (_faction, _cogs, _equipment) = CabalDraft.Read(value, Catalog);
 
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-
     public async ValueTask DisposeAsync()
     {
-        L.Changed -= OnLanguageChanged;
         if (_storageHandler is { } id)
         {
             try { await JS.InvokeVoidAsync("olomoc.off", id); }

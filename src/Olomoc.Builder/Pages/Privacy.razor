@@ -1,6 +1,6 @@
 @page "/builder/privacy"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
-@implements IDisposable
 @inject LocalizationService L
 
 @* Personal data (GDPR): what the site keeps, why, for how long. *@
@@ -23,11 +23,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         await L.EnsureLoadedAsync();
     }
-
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnChanged;
 }

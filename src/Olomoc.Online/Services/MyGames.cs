@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using Microsoft.JSInterop;
 using Olomoc.Services;
 
@@ -18,7 +17,6 @@ public sealed class MyGames(IJSRuntime js, AccountService accounts, Localization
     private const string StorageKey = "olomoc.online";
     private const string NameKey = "olomoc.online.name";
     private const int MaxGames = 30;
-    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
 
     private Task? _loading;
     private List<MyGame> _items = new();
@@ -83,20 +81,13 @@ public sealed class MyGames(IJSRuntime js, AccountService accounts, Localization
 
     private async Task LoadAsync()
     {
+        _items = (await js.ReadJsonAsync<List<MyGame>>(StorageKey))?.OrderByDescending(g => g.SeenAt).ToList() ?? new();
         try
         {
-            var json = await js.InvokeAsync<string?>("localStorage.getItem", StorageKey);
-            if (!string.IsNullOrEmpty(json))
-                _items = JsonSerializer.Deserialize<List<MyGame>>(json, JsonOpts)?.OrderByDescending(g => g.SeenAt).ToList() ?? new();
             _name = await js.InvokeAsync<string?>("localStorage.getItem", NameKey) is { Length: > 0 } name ? name : null;
         }
         catch (JSException) { /* storage unavailable */ }
-        catch (JsonException) { /* unreadable content: ignored */ }
     }
 
-    private async Task StoreAsync()
-    {
-        try { await js.InvokeVoidAsync("localStorage.setItem", StorageKey, JsonSerializer.Serialize(_items, JsonOpts)); }
-        catch (JSException) { /* private browsing…: as long as the tab lives */ }
-    }
+    private Task StoreAsync() => js.WriteJsonAsync(StorageKey, _items);
 }

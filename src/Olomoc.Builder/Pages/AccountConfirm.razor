@@ -1,7 +1,7 @@
 @page "/builder/account/confirm"
+@inherits LocalizedComponent
 @namespace Olomoc.Builder.Pages
 @using Olomoc.Accounts
-@implements IDisposable
 @inject AccountService Accounts
 @inject LocalizationService L
 @inject NavigationManager Nav
@@ -30,7 +30,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         var link = AccountUi.Fragment(Nav.Uri);
         if (link.ContainsKey("token")) Nav.NavigateTo("builder/account/confirm", replace: true);
         await L.EnsureLoadedAsync();
@@ -44,8 +43,4 @@
         var confirmed = await Accounts.ConfirmEmailAsync(new ConfirmEmailRequest(user, token));
         _result = confirmed.Ok ? new(L.Ui("account.confirmPage.done"), true) : new(L.Describe(confirmed.Problems), false);
     }
-
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnChanged;
 }

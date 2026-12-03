@@ -1,5 +1,5 @@
 @page "/bloc/{Code}"
-@implements IDisposable
+@inherits LocalizedComponent
 @inject LocalizationService L
 @inject CatalogService Catalog
 @inject AccountService Accounts
@@ -228,15 +228,10 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnChanged;
         await Task.WhenAll(L.EnsureLoadedAsync(), Catalog.EnsureLoadedAsync(), Mine.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync());
         await LoadAsync();
         _ready = true;
     }
-
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    public void Dispose() => L.Changed -= OnChanged;
 
     private bool CanEnter => _zone is { } z && (z.Status == ZoneStatus.Open || z.CanManage);
 

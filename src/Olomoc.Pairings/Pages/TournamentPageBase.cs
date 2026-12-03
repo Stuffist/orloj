@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using Olomoc.Components;
 using Olomoc.Pairings.Services;
 using Olomoc.Services;
 using Olomoc.Tournaments;
@@ -10,7 +11,7 @@ namespace Olomoc.Pairings.Pages;
 /// Page of a tournament (public or admin): loaded with the tokens kept on this device, then
 /// refreshed every 30 seconds (live pairings and results).
 /// </summary>
-public abstract class TournamentPageBase : ComponentBase, IDisposable
+public abstract class TournamentPageBase : LocalizedComponent, IDisposable
 {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
@@ -33,7 +34,6 @@ public abstract class TournamentPageBase : ComponentBase, IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-        L.Changed += OnLanguageChanged;
         await L.EnsureLoadedAsync();
         await Catalog.EnsureLoadedAsync();
         await Mine.EnsureLoadedAsync();
@@ -75,15 +75,7 @@ public abstract class TournamentPageBase : ComponentBase, IDisposable
 
     protected string PublicLink => $"{Nav.BaseUri}pairings/t/{View?.Code ?? Code}";
 
-    protected async Task CopyAsync(string text)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
-            _copied = text;
-        }
-        catch (JSException) { _copied = null; }   // clipboard unavailable: the link stays selectable
-    }
+    protected async Task CopyAsync(string text) => _copied = await JS.CopyAsync(text) ? text : null;
 
     protected string CopyLabel(string text) => L.Ui(_copied == text ? "export.copied" : "export.copy");
 
@@ -100,11 +92,8 @@ public abstract class TournamentPageBase : ComponentBase, IDisposable
         L.Ui(v.CabalsPerPlayer == 1 ? "pairings.cabalsPerPlayer.one" : "pairings.cabalsPerPlayer.many", v.CabalsPerPlayer),
     });
 
-    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
-
     public virtual void Dispose()
     {
-        L.Changed -= OnLanguageChanged;
         _stop.Cancel();
         _stop.Dispose();
     }

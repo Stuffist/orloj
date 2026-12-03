@@ -22,7 +22,7 @@ else
             <h2>@L.Ui("online.table.title")</h2>
             <UndoButton View="View" Send="Send" Class="small" />
             <div class="tb-tools">
-                @if (Playing && View.Me is not null)
+                @if (CanPlay)
                 {
                     <select aria-label="@L.Ui("online.table.board")" value="@table.Board" @onchange="SetBoardAsync">
                         @foreach (var b in Files.Manifest.Boards)
@@ -50,7 +50,7 @@ else
                 @if (SelectedPiece(table) is { } s)
                 {
                     <strong>@Name(s)</strong>
-                    @if (CanAura && HasBase(s))
+                    @if (CanPlay && HasBase(s))
                     {
                         <span class="tb-aura-keys" title="@L.Ui("online.table.auras.title")">
                             @for (var n = 1; n <= TableRules.MaxAura; n++)
@@ -63,7 +63,7 @@ else
                                     @onclick="() => SetAurasAsync(s, [])">0</button>
                         </span>
                     }
-                    @if (Movable(s))
+                    @if (CanPlay)
                     {
                         @if (s.Kind == PieceKind.Marker)
                         {
@@ -100,7 +100,7 @@ else
                 }
                 else
                 {
-                    <p class="hint">@L.Ui(Playing && View.Me is not null ? "online.table.selection.none" : "online.table.help.watch")</p>
+                    <p class="hint">@L.Ui(CanPlay ? "online.table.selection.none" : "online.table.help.watch")</p>
                 }
             </div>
         </div>
@@ -321,7 +321,7 @@ else
                     @* Controls on the piece itself, to its right (upright whatever its rotation): padlock of the
                        terrain and objectives, colors of the objectives. On the selected piece only (a locked piece
                        shows nothing more until selected). js/table.js leaves [data-control] to these clicks. *@
-                    @foreach (var p in OnBoard(table).Where(p => p.Id == _selected && Movable(p) && ControlsAt(p) is not null))
+                    @foreach (var p in OnBoard(table).Where(p => p.Id == _selected && CanPlay && ControlsAt(p) is not null))
                     {
                         var (x, y, _) = At(p);
                         var controls = Controls(p);
@@ -382,7 +382,7 @@ else
                     }
                     else
                     {
-                        @L.Ui(Playing && View.Me is not null ? "online.table.help" : "online.table.help.watch")
+                        @L.Ui(CanPlay ? "online.table.help" : "online.table.help.watch")
                     }
                 </p>
                 @if (_notice is { } notice)
@@ -394,7 +394,7 @@ else
             <aside class="tb-side">
                 <SideStatus View="View" Seat="RightSeat" />
                 @Roster(table, RightSeat)
-                @if (Playing && View.Me is not null)
+                @if (CanPlay)
                 {
                     <details class="tb-palette">
                         <summary>@L.Ui("online.table.terrain")</summary>
@@ -479,6 +479,9 @@ else
     // From the initiative to the end of the game: pieces can be moved.
     private bool Playing => View.Step is OnlineStep.Initiative or OnlineStep.Agenda or OnlineStep.Cycle;
 
+    // Either player moves, places and marks any piece (as on Vassal); a spectator none.
+    private bool CanPlay => Playing && View.Me is not null;
+
     protected override async Task OnInitializedAsync()
     {
         Side.Changed += OnSideChanged;
@@ -546,7 +549,7 @@ else
                         var name = CogName(cog.CogId);
                         <li class="tb-cog @SeatClass(seat) @(cog.OutOfAction ? "ooa" : null) @(Escorted(cog.CogId) ? "escort" : null) @(linked || _placing is { Kind: PieceKind.Cog } pl && pl.Ref == cog.CogId && pl.Side == seat ? "on" : null)">
                             <div class="tb-cog-head">
-                                <button class="tb-cog-main" type="button" disabled="@(!placed && !CanPlace)"
+                                <button class="tb-cog-main" type="button" disabled="@(!placed && !CanPlay)"
                                         title="@L.Ui(placed ? "online.table.cog.select" : "online.table.cog.place")" @onclick="() => CogClicked(side, cogId)">
                                     @if (TokenImage(cog.CogId) is { } src)
                                     {
@@ -559,7 +562,7 @@ else
                                     <span class="tb-cog-name">@name</span>
                                     <span class="tb-cog-rank">@(new string('★', cog.Rank))@(tokens.Count > 1 ? $" ×{tokens.Count}" : "")</span>
                                 </button>
-                                @if (placed && CanPlace)
+                                @if (placed && CanPlay)
                                 {
                                     <button class="tb-cog-add" type="button" title="@L.Ui("online.table.cog.another")"
                                             @onclick="() => StartPlacing(new(PieceKind.Cog, cogId, null, name, side))">＋</button>
@@ -602,7 +605,7 @@ else
                             {
                                 var (eid, elabel) = (id, EquipmentName(id));
                                 <button class="tb-cog-gear @(_placing?.Kind == PieceKind.Equipment && _placing.Ref == id && _placing.Side == seat ? "on" : null)" type="button"
-                                        disabled="@(!CanPlace)" title="@(CanPlace ? L.Ui("online.table.equipment.place", elabel) : elabel)"
+                                        disabled="@(!CanPlay)" title="@(CanPlay ? L.Ui("online.table.equipment.place", elabel) : elabel)"
                                         @onclick="() => StartPlacing(new(PieceKind.Equipment, eid, null, elabel, side))">
                                     @if (Files.Manifest.Token(id) is { } tok)
                                     {
@@ -714,11 +717,8 @@ else
     // A piece with a round base: cogs, equipment tokens, markers (ranges, measures, magnets).
     private static bool HasBase(TablePiece p) => p.Kind is PieceKind.Cog or PieceKind.Equipment or PieceKind.Marker;
 
-    // Either player moves any piece (as on Vassal); a spectator none.
-    private bool Movable(TablePiece p) => Playing && View.Me is not null;
-
     // Movable and not locked (terrain locked by its padlock: neither moved nor removed).
-    private bool Free(TablePiece p) => Movable(p) && !p.Locked;
+    private bool Free(TablePiece p) => CanPlay && !p.Locked;
 
     // ---- Controls on the piece (padlock, colors of an objective) ----
 
@@ -739,7 +739,7 @@ else
 
     private Task ControlAsync(TablePiece p, Control control) => control.Seat is { } seat
         ? Send(new(OnlineCommandType.SetClaim, PieceId: p.Id, Side: seat, Flag: !p.Claims.Contains(seat)))
-        : Movable(p) ? Send(new(OnlineCommandType.SetLock, PieceId: p.Id, Flag: !p.Locked)) : Task.CompletedTask;
+        : CanPlay ? Send(new(OnlineCommandType.SetLock, PieceId: p.Id, Flag: !p.Locked)) : Task.CompletedTask;
 
     /// <summary>The objective marker (taken by a side: its color).</summary>
     private const string ObjectiveMarker = "objective";
@@ -779,8 +779,6 @@ else
     private string TerrainTitle(TableTerrain t) =>
         $"{TerrainName(t)} · {Num(t.Width / Inch, 1)}″ × {Num(t.Height / Inch, 1)}″ · {L.Ui(t.Obstructing ? "online.table.obstructing" : "online.table.notObstructing")}";
 
-    private string CogName(TablePiece p) => CogName(p.Ref);
-
     private string EquipmentName(string id) => Catalog.EquipmentById(id) is { } e ? L.EquipmentName(e).Text : id;
 
     // State badges of a cog: out of action, otherwise stunned and its Darkness (sane, tainted, corrupted), and off the mat.
@@ -800,8 +798,6 @@ else
 
     // ---- A cog of the cabals and its tokens on the mat (as many as wanted; none: off the Block) ----
 
-    private bool CanPlace => Playing && View.Me is not null;
-
     private List<TablePiece> Tokens(OnlineTable table, int seat, string cog) =>
         OnBoard(table).Where(p => p.Kind == PieceKind.Cog && p.Seat == seat && p.Ref == cog).OrderBy(p => p.Id).ToList();
 
@@ -819,7 +815,7 @@ else
         var tokens = Tokens(table, seat, cog);
         if (tokens.Count == 0)
         {
-            if (CanPlace) StartPlacing(new(PieceKind.Cog, cog, null, CogName(cog), seat));
+            if (CanPlay) StartPlacing(new(PieceKind.Cog, cog, null, CogName(cog), seat));
             return;
         }
         var current = tokens.FindIndex(p => p.Id == _selected);
@@ -832,8 +828,6 @@ else
     private bool Escorted(string id) => Catalog.CogById(id)?.Scenario == true;
 
     private string? TokenImage(string id) => Files.Manifest.Token(id) is { } t ? Src(t.Image) : null;
-
-    private IEnumerable<int> SeatOrder() => View.Me is { } me ? [me, 1 - me] : [0, 1];
 
     private static string SeatClass(TablePiece p) => p.Seat is { } s ? SeatClass(s) : "tb-neutral";
     private static string SeatClass(int seat) => $"tb-seat-{seat}";
@@ -1009,8 +1003,6 @@ else
 
     // ---- Ranges (as on Vassal: keys 1 to 9 toggle a range around the selected piece, 0 removes them) ----
 
-    private bool CanAura => Playing && View.Me is not null;
-
     private IReadOnlyList<int> AurasOf(TablePiece p) => _localAuras.TryGetValue(p.Id, out var a) ? a : p.Auras;
 
     private Task ToggleAuraAsync(TablePiece p, int inches)
@@ -1052,7 +1044,7 @@ else
                 _notice = "online.table.copied";
                 if (key == "x" && Free(selected)) await RemoveAsync(selected);
                 break;
-            case "v" when ctrl && _copied is { } c && Playing && View.Me is not null:
+            case "v" when ctrl && _copied is { } c && CanPlay:
                 // Next to the copied piece (each paste a step further), inside the mat.
                 var step = TableManifest.MmPerInch / 2;
                 var (px, py) = (Math.Clamp(c.X + step, 0, TableManifest.BoardSize), Math.Clamp(c.Y + step, 0, TableManifest.BoardSize));
@@ -1107,7 +1099,7 @@ else
     [JSInvokable]
     public Task AuraKey(int key)
     {
-        if (!CanAura || View.Table?.Pieces.FirstOrDefault(p => p.Id == _selected) is not { } piece || !HasBase(piece)) return Task.CompletedTask;
+        if (!CanPlay || View.Table?.Pieces.FirstOrDefault(p => p.Id == _selected) is not { } piece || !HasBase(piece)) return Task.CompletedTask;
         return key == 0 ? SetAurasAsync(piece, []) : ToggleAuraAsync(piece, key);
     }
 
