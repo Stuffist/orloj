@@ -1241,14 +1241,37 @@ body {
 .tb-auras text, .tb-ruler text { fill: #f5d76e; font-size: 6px; paint-order: stroke; stroke: #0d1013; stroke-width: 1.5px; }
 .tb-ruler line { stroke: #f5d76e; stroke-width: .8; stroke-dasharray: 4 2; }
 .tb-ruler text { font-size: 9px; font-weight: 700; }
-/* Line of sight (👁): a line to each base seen and a green ring; the others veiled, a red dotted ring */
+/* Line of sight (👁) and ranged attack: gold the valid target, green the other eligible ones, orange an
+   engaged adverse one, grey an ally; out of sight veiled, a red dotted ring and line up to the décor */
 .tb-sight-line { stroke: #6fdc8c; stroke-width: .7; stroke-linecap: round; opacity: .85; }
 .tb-sight-seen { fill: none; stroke: #6fdc8c; stroke-width: 1.2; }
+.tb-sight-line.target { stroke: #f5c242; stroke-width: 1.2; opacity: 1; }
+.tb-sight-seen.target { stroke: #f5c242; stroke-width: 1.8; }
+.tb-sight-line.engaged { stroke: #f0913a; stroke-dasharray: 2.5 1.5; }
+.tb-sight-seen.engaged { stroke: #f0913a; stroke-dasharray: 2.5 1.5; }
+.tb-sight-line.ally { stroke: #aab4bd; stroke-width: .45; opacity: .6; }
+.tb-sight-seen.ally { stroke: #aab4bd; stroke-width: .8; opacity: .7; }
+.tb-sight-badge circle { fill: #2c8a4a; stroke: #0d1013; stroke-width: .6; }
+.tb-sight-badge.target circle { fill: #f5c242; }
+.tb-sight-badge.engaged circle { fill: #f0913a; }
+.tb-sight-badge text { fill: #fff; font-size: 5px; font-weight: 700; }
+.tb-sight-badge.target text { fill: #1a1405; }
+.tb-sight-badge.engaged text { fill: #1a1405; font-size: 3.2px; }
+.tb-sight-tag { fill: #f5f1e6; font-size: 5px; font-weight: 600; paint-order: stroke; stroke: #0d1013; stroke-width: 1.4px; }
 .tb-sight-veil { fill: rgba(13, 16, 19, .55); }
 .tb-sight-hidden { fill: none; stroke: #e0554f; stroke-width: 1; stroke-dasharray: 1.5 1.5; }
 .tb-sight-cut { stroke: #e0554f; stroke-width: .7; stroke-dasharray: 2 1.5; stroke-linecap: round; opacity: .9; }
 .tb-moving .tb-sight { display: none; }
 .tb-status { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0 0; }
+/* Ranged attack of the selected base, under the mat */
+.tb-shots { margin: .4rem 0 0; font-size: .85rem; }
+.tb-shots p { margin: .2rem 0; }
+.tb-shots-head { display: flex; flex-wrap: wrap; gap: .2rem .8rem; font-weight: 600; }
+.tb-shots ul { list-style: none; margin: .2rem 0; padding: 0; display: flex; flex-direction: column; gap: .15rem; }
+.tb-shots li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.tb-shots-rank { display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #2c8a4a; color: #fff; font-size: .75rem; font-weight: 700; }
+.tb-shots li.valid .tb-shots-rank { background: #f5c242; color: #1a1405; }
+.tb-shots li.valid strong { color: #f5c242; }
 .tb-items { display: flex; flex-direction: column; gap: .25rem; }
 .tb-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); gap: .3rem; margin-top: .3rem; }
 .tb-item {

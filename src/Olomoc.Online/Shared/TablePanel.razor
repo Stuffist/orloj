@@ -5,7 +5,6 @@
 @inject IJSRuntime JS
 @inject MySide Side
 @using Point = Olomoc.Solo.Point
-@using LineOfSight = Olomoc.Solo.LineOfSight
 
 @* Table of the game (40 cm mat), played freely as on Vassal: each player moves their cogs and
    equipment tokens, both move the terrain and markers; the server keeps and relays the positions.
@@ -308,19 +307,35 @@ else
                         </g>
                     }
 
-                    @* Line of sight of the selected base (👁): a line to each rouage or hostile it sees (one of
-                       the clear lines, ends on both bases) and a ring round it; the others veiled, ringed in red,
-                       the line toward them dotted in red from the edge of the base to the décor it meets first.
-                       Hidden while a piece moves (js/table.js: tb-moving), drawn again from its drop. *@
+                    @* Line of sight of the selected base (👁), and its ranged attack (Shooting): a line to each base
+                       it sees (one of the clear lines, ends on both bases) and a ring round it: gold, the valid target
+                       (①, the closest eligible one), green, the other eligible ones (②…), with their distance and
+                       malus; orange dashed, an adverse one engaged (« CàC »); thin grey, an ally. Out of sight: veiled,
+                       ringed in red, the line toward it dotted in red from the edge of the base to the décor it meets
+                       first. Hidden while a piece moves (js/table.js: tb-moving), drawn again from its drop. *@
                     @if (sight is not null)
                     {
                         <g class="tb-sight" pointer-events="none">
                             @foreach (var target in sight.Targets)
                             {
+                                var (at, radius) = (target.Base.At, target.Base.Radius);
                                 if (target.Line is { } line)
                                 {
-                                    <line class="tb-sight-line" x1="@Num(line.From.X)" y1="@Num(line.From.Y)" x2="@Num(line.To.X)" y2="@Num(line.To.Y)" />
-                                    <circle class="tb-sight-seen" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius + 1.5)" />
+                                    var kind = target.Rank == 1 ? "target" : target.Eligible ? "eligible" : target.Adverse ? "engaged" : "ally";
+                                    <line class="tb-sight-line @kind" x1="@Num(line.From.X)" y1="@Num(line.From.Y)" x2="@Num(line.To.X)" y2="@Num(line.To.Y)" />
+                                    <circle class="tb-sight-seen @kind" cx="@Num(at.X)" cy="@Num(at.Y)" r="@Num(radius + 1.5)" />
+                                    @if (target.Adverse)
+                                    {
+                                        var (bx, by) = (at.X + radius * 0.75, at.Y - radius * 0.75);
+                                        <g class="tb-sight-badge @kind">
+                                            <circle cx="@Num(bx)" cy="@Num(by)" r="4.2" />
+                                            <text x="@Num(bx)" y="@Num(by)" text-anchor="middle" dominant-baseline="central">@(target.Rank?.ToString() ?? L.Ui("online.table.shot.melee"))</text>
+                                        </g>
+                                        @if (target.Eligible)
+                                        {
+                                            <g><text class="tb-sight-tag" x="@Num(bx + 5.5)" y="@Num(by)" dominant-baseline="central">@ShotTag(target)</text></g>
+                                        }
+                                    }
                                 }
                                 else
                                 {
@@ -328,8 +343,8 @@ else
                                     {
                                         <line class="tb-sight-cut" x1="@Num(cut.From.X)" y1="@Num(cut.From.Y)" x2="@Num(cut.To.X)" y2="@Num(cut.To.Y)" />
                                     }
-                                    <circle class="tb-sight-veil" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius)" />
-                                    <circle class="tb-sight-hidden" cx="@Num(target.At.X)" cy="@Num(target.At.Y)" r="@Num(target.Radius + 1.5)" />
+                                    <circle class="tb-sight-veil" cx="@Num(at.X)" cy="@Num(at.Y)" r="@Num(radius)" />
+                                    <circle class="tb-sight-hidden" cx="@Num(at.X)" cy="@Num(at.Y)" r="@Num(radius + 1.5)" />
                                 }
                             }
                         </g>
@@ -426,6 +441,42 @@ else
                         @L.Ui(CanPlay ? "online.table.help" : "online.table.help.watch")
                     }
                 </p>
+                @* The ranged attack of the selected base (👁 on): its Tir or why it cannot shoot, the eligible
+                   targets the closest first (① the valid one) with their maluses, the adverse ones it cannot target. *@
+                @if (sight is not null)
+                {
+                    var eligible = sight.Targets.Where(t => t.Eligible).OrderBy(t => t.Rank).ToList();
+                    var ineligible = sight.Targets.Where(t => t.Adverse && !t.Eligible).ToList();
+                    <div class="tb-shots">
+                        <p class="tb-shots-head">
+                            @foreach (var line in ShotHead(sight))
+                            {
+                                <span>@line</span>
+                            }
+                        </p>
+                        @if (eligible.Count > 0)
+                        {
+                            <ul>
+                                @foreach (var t in eligible)
+                                {
+                                    <li class="@(t.Rank == 1 ? "valid" : null)">
+                                        <span class="tb-shots-rank">@t.Rank</span>
+                                        <strong>@PieceName(table, t.Base.PieceId)</strong> — @ShotDetails(t)
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <p class="hint">@L.Ui("online.table.shot.none")</p>
+                        }
+                        @if (ineligible.Count > 0)
+                        {
+                            <p class="hint">@L.Ui("online.table.shot.ineligible", string.Join(", ", ineligible.Select(t =>
+                                $"{PieceName(table, t.Base.PieceId)} ({L.Ui(t.Seen ? "online.table.shot.engaged" : "online.table.shot.outOfSight")})")))</p>
+                        }
+                    </div>
+                }
                 @if (_notice is { } notice)
                 {
                     <p class="hint tb-notice">@L.Ui(notice)</p>
@@ -812,14 +863,6 @@ else
 
     // ---- Line of sight (👁, rulebook p.9): from any point of a base to any point of another, cut only by obstructing terrain ----
 
-    private sealed record SightOf(IReadOnlyList<SightTarget> Targets);
-
-    /// <summary>
-    /// A base looked at: its centre, radius, and a clear line to it (null: out of sight); out of sight, the
-    /// line toward it from the edge of the base up to the décor in the way.
-    /// </summary>
-    private sealed record SightTarget(Point At, double Radius, (Point From, Point To)? Line, (Point From, Point To)? Cut = null);
-
     // A base that sees and is seen: a rouage or a hostile, on the Bloc (its centre on the mat), in play.
     private bool Viewer(TablePiece p)
     {
@@ -828,34 +871,91 @@ else
         return x >= 0 && y >= 0 && x <= TableManifest.BoardSize && y <= TableManifest.BoardSize;
     }
 
-    // The last line of sight drawn, and where the pieces were: measured again only when one moves.
-    private (string Key, SightOf Sight)? _sightDrawn;
+    // The last line of sight drawn, and where the pieces were (and the game's revision: states, cards):
+    // measured again only when one moves or the game changes.
+    private (string Key, ShotOf Sight)? _sightDrawn;
 
-    // What the selected base sees: every other rouage (both sides; its own other tokens aside) and hostile.
-    private SightOf? Sight(OnlineTable table)
+    // What the selected base sees and may shoot at (Shooting): every other rouage (both sides; its own
+    // other tokens aside) and hostile.
+    private ShotOf? Sight(OnlineTable table)
     {
         if (SelectedPiece(table) is not { } viewer || !Viewer(viewer)) return null;
-        var terrain = OnBoard(table)
-            .Where(p => TableGeometry.IsSolid(p.Kind, p.Ref) && Files.Manifest.TerrainOf(p.Ref) is { Obstructing: true }).ToList();
+        var terrain = OnBoard(table).Where(p => TableGeometry.IsSolid(p.Kind, p.Ref) && Files.Manifest.TerrainOf(p.Ref) is not null).ToList();
+        var markers = OnBoard(table).Where(p => p.Kind == PieceKind.Marker && !TableGeometry.IsMiniature(p.Kind, p.Ref)).ToList();
         var others = OnBoard(table)
             .Where(p => p.Id != viewer.Id && Viewer(p) && !(p.Kind == PieceKind.Cog && p.Seat == viewer.Seat && p.Ref == viewer.Ref)).ToList();
-        var key = string.Join(';', terrain.Concat(others).Prepend(viewer).Select(p => { var (x, y, r) = At(p); return $"{p.Id},{Num(x)},{Num(y)},{r}"; }));
+        var key = View.Revision + "|" + string.Join(';', terrain.Concat(markers).Concat(others).Prepend(viewer)
+            .Select(p => { var (x, y, r) = At(p); return $"{p.Id},{Num(x)},{Num(y)},{r}"; }));
         if (_sightDrawn is { } drawn && drawn.Key == key) return drawn.Sight;
 
-        var (vx, vy, _) = At(viewer);
-        var (from, radius) = (new Point(vx, vy), Radius(viewer));
-        var blocking = terrain.Select(p => { var (x, y, r) = At(p); return SightOutline(Files.Manifest.TerrainOf(p.Ref)!, x, y, r); }).ToList();
-        var targets = others.Select(p =>
-        {
-            var (x, y, _) = At(p);
-            var (at, r) = (new Point(x, y), Radius(p));
-            if (LineOfSight.Witness(from, radius, at, r, blocking) is { } line) return new SightTarget(at, r, line);
-            // Centre to centre, from the edge of the base: up to the first décor met (always one, or it would see).
-            var edge = from + (at - from).Unit * radius;
-            return new SightTarget(at, r, null, LineOfSight.FirstHit(edge, at, blocking) is { } hit ? (edge, hit) : null);
-        }).ToList();
-        _sightDrawn = (key, new(targets));
-        return _sightDrawn.Value.Sight;
+        List<(IReadOnlyList<Point> Outline, bool Obstructing)> outlines = terrain
+            .Select(p => { var t = Files.Manifest.TerrainOf(p.Ref)!; var (x, y, r) = At(p); return (SightOutline(t, x, y, r), t.Obstructing); }).ToList();
+        var contacts = markers.Select(p => { var (x, y, _) = At(p); return new ShotMarker(new Point(x, y), Radius(p)); }).ToList();
+        var shot = Shooting.Of(ShotBaseOf(viewer), others.Select(ShotBaseOf).ToList(),
+            outlines.Where(o => o.Obstructing).Select(o => o.Outline).ToList(), outlines.Select(o => o.Outline).ToList(), contacts, ShotContextOf(viewer));
+        _sightDrawn = (key, shot);
+        return shot;
+    }
+
+    private string PieceName(OnlineTable table, int id) => table.Pieces.FirstOrDefault(p => p.Id == id) is { } p ? Name(p) : "";
+
+    // The shooter: its Tir (and what changes it), or why it cannot make a ranged attack.
+    private IEnumerable<string> ShotHead(ShotOf shot)
+    {
+        if (shot.Tir is { } tir)
+            yield return L.Ui("online.table.shot.tir", tir)
+                + (shot.Rifle ? $" ({L.Ui("online.table.shot.rifle")})" : "")
+                + (shot.Oskar is { } x ? $" ({L.Ui("online.table.shot.oskar", x)})" : "");
+        else if (shot.Shooter.Hostile)
+            yield return L.Ui("online.table.shot.hostile");
+        foreach (var block in shot.Blocks)
+            yield return block switch
+            {
+                ShotBlock.NoTir => L.Ui("online.table.shot.noTir"),
+                ShotBlock.Engaged => L.Ui("online.table.shot.engagedBy", string.Join(", ", shot.EngagedBy.Select(b => PieceName(View.Table!, b.PieceId)))),
+                ShotBlock.Stunned => L.Ui("online.table.shot.stunned"),
+                _ => L.Ui("online.table.shot.trameNoire"),
+            };
+    }
+
+    // On the mat, beside an eligible target: its distance, its malus, Fumigènes maybe protecting it.
+    private string ShotTag(ShotTarget t) =>
+        $"{Num(t.Distance, 1)}″" + (t.Malus > 0 ? $" −{t.Malus}" : "") + (t.Smoke ? $" · {L.Ui("online.table.shot.smoke")}" : "");
+
+    // In the list: distance, each malus, the Tir left, valid target, Fumigènes.
+    private string ShotDetails(ShotTarget t)
+    {
+        List<string> parts = [$"{Num(t.Distance, 1)}″"];
+        if (t.Cover) parts.Add(L.Ui("online.table.shot.cover"));
+        if (t.Camouflage) parts.Add(L.Ui("online.table.shot.camouflage"));
+        if (t.LongRange) parts.Add(L.Ui(t.Lumen ? "online.table.shot.lumen" : "online.table.shot.long"));
+        if (t.Final is { } final) parts.Add(L.Ui("online.table.shot.final", final));
+        if (t.Rank == 1) parts.Add(L.Ui("online.table.shot.valid"));
+        if (t.Smoke) parts.Add(L.Ui("online.table.shot.smoke"));
+        return string.Join(" · ", parts);
+    }
+
+    // A rouage or hostile for Shooting: a cog with its side, its cards (equipment) and whether it is stunned.
+    private ShotBase ShotBaseOf(TablePiece p)
+    {
+        var (x, y, _) = At(p);
+        var cog = p.Kind == PieceKind.Cog;
+        var state = cog && p.Seat is { } seat ? View.Seats.ElementAtOrDefault(seat)?.State?.Cogs.FirstOrDefault(c => c.CogId == p.Ref) : null;
+        return new ShotBase(p.Id, new Point(x, y), Radius(p), cog ? p.Seat : null, cog ? p.Ref : null,
+            state is null ? [] : new[] { state.EquipmentId, state.ExtraEquipmentId }.OfType<string>().ToList(), state?.Stunned == true);
+    }
+
+    // The shooter's Tir on its card; in the cycle, the slot of Oskar Borgo's activation card once revealed
+    // (« Un tir, un mort ») and « Trame noire » revealed by either side.
+    private ShotContext ShotContextOf(TablePiece shooter)
+    {
+        var revealed = View.Step == OnlineStep.Cycle ? View.Planning?.Revealed : null;
+        int? oskar = null;
+        if (shooter.Kind == PieceKind.Cog && shooter.Ref == Shooting.Oskar && shooter.Seat is { } seat
+            && revealed?.ElementAtOrDefault(seat) is { } slots && slots.ToList().IndexOf(PlanningCard.Act(Shooting.Oskar)) is >= 0 and var index)
+            oskar = index + 1;
+        var trameNoire = revealed?.Any(s => s.Contains(PlanningCard.Ministry(Shooting.TrameNoire))) == true;
+        return new ShotContext(shooter.Kind == PieceKind.Cog ? Catalog.CogById(shooter.Ref)?.Stats.Ranged : null, oskar, trameNoire);
     }
 
     // A terrain piece's outline on the mat (its rectangle if it has none).

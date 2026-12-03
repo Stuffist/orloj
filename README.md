@@ -858,6 +858,18 @@ connection.
     clear lines found (`Solo/LineOfSight.cs`: centre to centre, the tangents common to both bases, the
     lines tangent to a base by a corner of the terrain, those by two corners, then a grid on both
     bases); hidden while a piece moves, drawn again from its drop.
+    **Ranged attack** (`Online/Shooting.cs`, rulebook p.23, p.12, p.18), with the same switch: the
+    eligible targets (an adverse rouage or a hostile, in sight, libre: in no adverse threat zone of 1″,
+    nor in contact with the same 30 mm marker as an adverse rouage; a stunned rouage engages nobody)
+    ranked by distance edge to edge, ① the valid one (the closest; the same distance, the same rank):
+    gold, the others green, a badge with the rank and a tag with the distance and malus; an engaged
+    adverse one orange dashed (« CàC »), an ally thin grey. Under the mat: the shooter's Tir (card,
+    Fusil de contrebande: 5, Oskar Borgo's « Un tir, un mort »: + the slot of his revealed activation
+    card) or why it cannot shoot (Tir 0, engaged, stunned, « Trame noire » revealed this cycle), then
+    each target: beyond 4″ −2 (cancelled by a Lumen carried by another allied rouage within 4″ of the
+    target), à couvert −1 (touching a décor, zones aside), Camouflage −1, the Tir left, « Fumigènes ? »
+    when a Fumigènes bearer is within 2″ (its use is not known); then the adverse ones not eligible.
+    A hostile shooter targets every cog, its Tir on its profile.
   - **Dice** (`Online/DiceRules.cs`, `Shared/DicePanel.razor`, above the mat): two rollers, the **action** and under it the **reaction** that answers it (dodge, riposte),
     open to both players. 1 to 12 D6 rolled by the server (the same for both, in the log); the
     successes lit at the chosen threshold and counted for each one beside the dice (the frame drawn
