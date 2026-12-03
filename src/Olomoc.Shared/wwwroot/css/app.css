@@ -1,4 +1,6 @@
+/* Dark (also the form controls, scrollbars and lists of the browser): its forced dark mode stays off. */
 :root {
+    color-scheme: dark;
     --bg: #14181c;
     --panel: #1e252b;
     --panel-2: #263038;
@@ -367,6 +369,7 @@ body {
 .card-sheet, html:has(.card-sheet) { page: cards; }
 @page cards { size: A4 landscape; margin: 0; }
 @media print {
+    :root { color-scheme: light; }
     html, body { background: #fff !important; }
     html:has(.card-sheet), html:has(.card-sheet) body { height: 210mm; margin: 0; overflow: hidden; }
     .app-header, .cards-toolbar, #blazor-error-ui { display: none !important; }
