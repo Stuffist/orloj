@@ -43,20 +43,27 @@ public class TableLayoutTests
         }
     }
 
-    [Fact]
-    public void Every_layout_is_the_same_for_both_camps()
+    // The edges of the mat a piece touches (0 left, 1 top, 2 right, 3 bottom).
+    private static IEnumerable<int> Edges(LayoutPiece p)
     {
-        // Turned by 180° (the other camp's view), or mirrored about the median line between the camps.
-        static bool Same(LayoutPiece a, LayoutPiece b) => a.Ref == b.Ref && Math.Abs(a.X - b.X) < 1e-9 && Math.Abs(a.Y - b.Y) < 1e-9
-            && (a.Rotation - b.Rotation) % 360 == 0 && a.Objective == b.Objective;
+        var (x, y) = TableLayouts.OnMat(p.X, p.Y);
+        var o = TableGeometry.Place(M.TerrainOf(p.Ref)!.Outline!, x, y, p.Rotation);
+        double[] gaps = [o.Min(v => v.X), o.Min(v => v.Y), TableManifest.BoardSize - o.Max(v => v.X), TableManifest.BoardSize - o.Max(v => v.Y)];
+        return Enumerable.Range(0, 4).Where(i => Math.Abs(gaps[i]) <= TableLayouts.Contact);
+    }
+
+    [Fact]
+    public void Layouts_put_terrain_against_the_edges_and_in_the_corners_and_differ_between_the_camps()
+    {
         foreach (var layout in TableLayouts.All)
         {
-            var turned = layout.Pieces.All(p => layout.Pieces.Any(q => Same(q, p with { X = -p.X, Y = -p.Y, Rotation = p.Rotation + 180 }))
-                || p.X == 0 && p.Y == 0);
-            var mirrored = layout.Pieces.All(p => layout.Pieces.Any(q => Same(q, p with { Y = -p.Y, Rotation = 360 - p.Rotation }))
-                || p.Y == 0 && p.Rotation % 90 == 0);
-            Assert.True(turned || mirrored, layout.Id);
+            Assert.True(layout.Pieces.Count(p => Edges(p).Any()) >= 2, layout.Id);
+            // Not symmetric (P2 chooses their edge): the bottom camp does not see the top camp's table.
+            var turned = layout.Pieces.All(p => layout.Pieces.Any(q => q.Ref == p.Ref && Math.Abs(q.X + p.X) < 0.05 && Math.Abs(q.Y + p.Y) < 0.05));
+            var mirrored = layout.Pieces.All(p => layout.Pieces.Any(q => q.Ref == p.Ref && Math.Abs(q.X - p.X) < 0.05 && Math.Abs(q.Y + p.Y) < 0.05));
+            Assert.False(turned || mirrored, layout.Id);
         }
+        Assert.True(TableLayouts.All.SelectMany(l => l.Pieces).Count(p => Edges(p).Count() == 2) >= 6);      // in a corner
     }
 
     [Fact]
@@ -86,7 +93,7 @@ public class TableLayoutTests
         Assert.True(TableLayouts.Fits(plain, "VISITS", [], M));
         // The one at the centre moved away: no longer touching it.
         var relay = TableLayouts.Of("relay")!;
-        var far = relay with { Pieces = [.. relay.Pieces.Select(p => p.X == 0 && p.Y == 0 ? p with { Y = 1.6 } : p)] };
+        var far = relay with { Pieces = [.. relay.Pieces.Select(p => p.Objective && p.Ref == "caisse-4" ? p with { Y = 1.6 } : p)] };
         Assert.Contains(TableLayouts.Problems(far, TableLayouts.Sabotage, [], M), s => s.Contains("touches the centre"));
     }
 
@@ -108,9 +115,14 @@ public class TableLayoutTests
         // A battery (moved by the players later): only room for it.
         Assert.True(TableLayouts.Fits(At(r - crate + 0.5), null, [new("battery", 0, 0)], M));
         Assert.False(TableLayouts.Fits(At(0), null, [new("battery", 0, 0)], M));
-        // The edges.
+        // The edges: 2″, or touching (not over them).
+        var side = 8 - M.TerrainOf("caisse-1")!.Outline!.Max(p => p[0]) / TableManifest.MmPerInch;      // its right side on the edge
         Assert.False(TableLayouts.Fits(new("t", [new("caisse-1", 6, 0)]), null, [], M));
         Assert.True(TableLayouts.Fits(new("t", [new("caisse-1", 5.2, 0)]), null, [], M));
+        Assert.True(TableLayouts.Fits(new("t", [new("caisse-1", side - 0.005, 0)]), null, [], M));
+        Assert.Empty(TableLayouts.Problems(new("t", [new("caisse-1", side - 0.005, 0)]), null, [], M, contacts: false));
+        Assert.False(TableLayouts.Fits(new("t", [new("caisse-1", side + 0.1, 0)]), null, [], M));
+        Assert.False(TableLayouts.Fits(new("t", [new("caisse-1", side - 1, 0)]), null, [], M));
     }
 
     // « Placer + distribuer » by P1 (Bo) with a ready-made table, the decks chosen.
@@ -130,15 +142,15 @@ public class TableLayoutTests
         Ok(Do(g, 1, new(OnlineCommandType.AddPiece, "objective", Piece: PieceKind.Marker, X: 30, Y: 30), d));
         var before = g.Table!.Pieces.Select(p => (p.Id, p.Ref)).ToList();
 
-        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "refineryRise"), d));
-        var layout = TableLayouts.Of("refineryRise")!;
+        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "refinery"), d));
+        var layout = TableLayouts.Of("refinery")!;
         var terrain = g.Table.Pieces.Where(p => p.Kind == PieceKind.Terrain).ToList();
         Assert.Equal(layout.Pieces.Select(p => p.Ref).Order(), terrain.Select(p => p.Ref).Order());
         Assert.DoesNotContain(terrain, p => p.Ref == "antenne");
         Assert.Contains(g.Table.Pieces, p => p.Ref == "objective" && p.Label is null);            // the marker kept
         Assert.Equal(5, g.Table.Pieces.Count(p => p.Label == "secret"));
         Assert.All(terrain, p => Assert.False(p.Locked));
-        Assert.Contains(g.Log, e => e.Key == "layoutPlaced" && e.Args!.SequenceEqual(["refineryRise"]));
+        Assert.Contains(g.Log, e => e.Key == "layoutPlaced" && e.Args!.SequenceEqual(["refinery"]));
 
         // Undone: the terrain as it was, the agenda's elements off the mat.
         Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
@@ -150,16 +162,16 @@ public class TableLayoutTests
     public async Task Placer_keeps_the_agendas_zones_and_locks_Sabotages_objective_terrain()
     {
         var (d, g) = await Decks("ALONE_IN_THE_DARK");
-        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "drawing", Layout: "pumpsRight"), d));
+        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "drawing", Layout: "pumps"), d));
         Assert.Equal(4, g.Table!.Pieces.Count(p => p.Ref.StartsWith("zone-de-fiel")));
-        Assert.Equal(TableLayouts.Of("pumpsRight")!.Pieces.Count + 4, g.Table.Pieces.Count(p => p.Kind == PieceKind.Terrain));
+        Assert.Equal(TableLayouts.Of("pumps")!.Pieces.Count + 4, g.Table.Pieces.Count(p => p.Kind == PieceKind.Terrain));
 
         var (d2, sabotage) = await Decks("SABOTAGE");
         Ok(Do(sabotage, 1, new(OnlineCommandType.SetUp, null, Layout: "relay"), d2));
         var objectives = sabotage.Table!.Pieces.Where(p => p.Label == TableLayouts.ObjectiveLabel).ToList();
         Assert.Equal(3, objectives.Count);
         Assert.All(objectives, p => Assert.True(p.Locked));
-        Assert.Equal(TableManifest.BoardSize / 2, objectives.Single(p => p.Ref == "tonneaux-3").X);
+        Assert.Contains(objectives, p => p.Ref == "caisse-4");
 
         // The same layout for another agenda: plain terrain.
         var (d3, visits) = await Decks("VISITS");
@@ -172,8 +184,8 @@ public class TableLayoutTests
     {
         var (d, g) = await Decks("PROSPECTION");
         Assert.Equal("onlineLayout", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "nowhere"), d)));
-        // The rising diagonal's refinery over the falling diagonal's secrets.
-        Assert.Equal("onlineLayoutRule", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-fall", Layout: "refineryRise"), d)));
+        // The rising diagonal's layout over the falling diagonal's secrets.
+        Assert.Equal("onlineLayoutRule", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-fall", Layout: "refinery"), d)));
         Assert.Equal("onlineLayoutRule", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "plant"), d)));
         Assert.Equal("onlineAgendaVariant", Key(Do(g, 1, new(OnlineCommandType.SetUp, "moon", Layout: "esplanade"), d)));
         Assert.Empty(g.Table!.Pieces);
@@ -189,18 +201,18 @@ public class TableLayoutTests
         var (d, _, cabal) = await Cabals();
         foreach (var seed in new[] { 1, 2, 3, 4 })
         {
-            var (g, problems) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, Layout: "tanksFall"),
+            var (g, problems) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, Layout: "foundry"),
                 d.Catalog, Manifest.Value, new Random(seed), Now);
             Assert.Empty(problems);
-            Assert.Equal(TableLayouts.Of("tanksFall")!.Pieces.Count, g!.Table!.Pieces.Count(p => p.Kind == PieceKind.Terrain));
+            Assert.Equal(TableLayouts.Of("foundry")!.Pieces.Count, g!.Table!.Pieces.Count(p => p.Kind == PieceKind.Terrain));
             Assert.Contains(g.Log, e => e.Key == "agendaPlaced" && e.Args![1] == "h-fall");
         }
         // Offered for the solo agendas, those of its variant.
-        Assert.Contains(SoloRules.Layouts("PROSPECTION", null, M), l => l.Id == "tanksRise");
-        Assert.DoesNotContain(SoloRules.Layouts("PROSPECTION", "h-fall", M), l => l.Id == "tanksRise");
+        Assert.Contains(SoloRules.Layouts("PROSPECTION", null, M), l => l.Id == "tanks");
+        Assert.DoesNotContain(SoloRules.Layouts("PROSPECTION", "h-fall", M), l => l.Id == "tanks");
         Assert.All(SoloRules.Agendas, a => Assert.NotEmpty(SoloRules.Layouts(a, null, M)));
 
-        var (none, refused) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, "h-rise", Layout: "tanksFall"),
+        var (none, refused) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, "h-rise", Layout: "foundry"),
             d.Catalog, Manifest.Value, new Random(1), Now);
         Assert.Null(none);
         Assert.Equal("onlineLayoutRule", Assert.Single(refused).Key);
