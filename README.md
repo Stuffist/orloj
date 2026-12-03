@@ -797,8 +797,8 @@ connection.
     the place of « Révéler la phase » (as under the sides). At the end of the cycle the planning starts
     again and the ministry played is discarded. Activation and propaganda cards from Occicat's HD cards for Vassal.
   - **Wide layout** (online games only: the page takes the whole width): above the mat, the two dice
-    rollers and the **actions of the selected piece** (ranges, line of sight, padlock, objective colors,
-    magnet, rotation, removal); on the far left, **beside the Block**: the
+    rollers and the **actions of the selected piece** (ranges, padlock, objective colors, magnet,
+    rotation, removal); on the far left, **beside the Block**: the
     Artefact (its card drawn with its priority and its effect in the hover text, « Mécanisme »
     and « Remélanger », the discard, how many Indra cards the opponent holds, the hostiles' profiles) and the fallen ministry, once the scenario has its decks; then the **opponent on the left** of the mat, the **player on the right** with
     the Décors (obstructing, then not) / Marqueurs / Réglettes palettes under their cabal (a spectator: seat 1 left, seat 2
@@ -848,8 +848,9 @@ connection.
     keys 1 to 9 of the top row (or the buttons) toggle a circle of that many inches around the selected
     piece, from the edge of its base, 0 removes them; kept by the server, seen by both players and the
     spectators (either player, any piece but terrain). 1″ grid on demand.
-  - **Line of sight** (👁, an action of a selected rouage or hostile, for the viewer only, spectators
-    too; rulebook p.9): a green line to each other rouage (both sides) and hostile it sees, ringed in
+  - **Line of sight** (👁, a switch of the toolbar between the mat's choice and the ruler, for the
+    viewer only, spectators too; rulebook p.9): on, the selected rouage or hostile gets a green line
+    to each other rouage (both sides) and hostile it sees, ringed in
     green, the others veiled and ringed in red, and the count under the mat. Seen: a straight line from
     any point of its base to any point of the other's crosses no obstructing terrain (its outline;
     grazing it does not count); rouages and markers never block, 360°. The line drawn is one of the

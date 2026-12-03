@@ -34,10 +34,13 @@ else
                         }
                     </select>
                 }
+                @* The line of sight of the selected rouage or hostile: a display of one's own, for a spectator too (nothing sent). *@
+                <button class="btn small @(_sight ? "primary" : null)" type="button" aria-pressed="@_sight" title="@L.Ui("online.table.sight.title")"
+                        @onclick="() => _sight = !_sight">👁 @L.Ui("online.table.sight")</button>
                 <button class="btn small @(_ruler ? "primary" : null)" type="button" aria-pressed="@_ruler" title="@L.Ui("online.table.ruler.title")"
                         @onclick="ToggleRulerAsync">📏 @L.Ui("online.table.ruler")</button>
                 <button class="btn small @(_grid ? "primary" : null)" type="button" aria-pressed="@_grid"
-                        @onclick="() => _grid = !_grid">@L.Ui("online.table.grid")</button>
+                        @onclick="() => _grid = !_grid">▦ @L.Ui("online.table.grid")</button>
                 <button class="btn small" type="button" title="@L.Ui("online.table.zoomIn")" @onclick="() => ZoomAsync(0.8)">+</button>
                 <button class="btn small" type="button" title="@L.Ui("online.table.zoomOut")" @onclick="() => ZoomAsync(1.25)">−</button>
                 <button class="btn small" type="button" title="@L.Ui("online.table.fit")" @onclick="() => ZoomAsync(0)">⤢</button>
@@ -65,12 +68,6 @@ else
                             <button class="btn small" type="button" title="@L.Ui("online.table.auras.clear")" disabled="@(AurasOf(s).Count == 0)"
                                     @onclick="() => SetAurasAsync(s, [])">0</button>
                         </span>
-                    }
-                    @if (Viewer(s))
-                    {
-                        @* The line of sight: a display of one's own, for a spectator too (nothing sent). *@
-                        <button class="btn small @(_sight ? "primary" : null)" type="button" aria-pressed="@_sight" title="@L.Ui("online.table.sight.title")"
-                                @onclick="() => _sight = !_sight">👁 @L.Ui("online.table.sight")</button>
                     }
                     @if (CanPlay)
                     {
@@ -414,6 +411,10 @@ else
                     else if (sight is not null)
                     {
                         @L.Ui("online.table.sight.count", sight.Targets.Count(t => t.Line is not null), sight.Targets.Count)
+                    }
+                    else if (_sight)
+                    {
+                        @L.Ui("online.table.sight.pick")
                     }
                     else
                     {
