@@ -121,7 +121,7 @@
         finally { _busy = false; }
     }
 
-    private async Task RunAsync<T>(Func<Task<AccountResult<T>>> call, Func<T?, string> success)
+    private async Task RunAsync<T>(Func<Task<ApiResult<T>>> call, Func<T?, string> success)
     {
         _busy = true;
         try

@@ -248,7 +248,7 @@ else
 
     // ---- Actions ----
 
-    private async Task SaveAsync(Task<AccountResult<bool>> call, string id)
+    private async Task SaveAsync(Task<ApiResult<bool>> call, string id)
     {
         _busy = true;
         _problems.Clear();

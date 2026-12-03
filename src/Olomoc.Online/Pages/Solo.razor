@@ -37,22 +37,7 @@ else
                 }
                 <span> · @L.Ui("online.first", v.Seats[SoloGame.PlayerSeat].Name)</span>
             </p>
-            <div class="play-counters online-hunt">
-                <div class="counter hunt @(v.Hunt >= GameSession.MaxHunt ? "lost" : null)" title="@L.Ui("online.hunt.title")">
-                    <span class="counter-label">@L.Ui("play.hunt")</span>
-                    <span class="counter-track">
-                        @if (Side.Session is { } mine && v.Step == OnlineStep.Cycle)
-                        {
-                            <button class="step" @onclick="() => Side.ChangeAsync(s => s.AdjustHunt(-1))" disabled="@(mine.State.Hunt == 0)" title="@L.Ui("online.hunt.minus")" aria-label="@L.Ui("play.hunt") −">−</button>
-                        }
-                        <TokenTrack Token="hunt" Count="v.Hunt" Max="GameSession.MaxHunt" />
-                        @if (Side.Session is not null && v.Step == OnlineStep.Cycle)
-                        {
-                            <button class="step" @onclick="() => Side.ChangeAsync(s => s.AdjustHunt(1))" disabled="@(v.Hunt >= GameSession.MaxHunt)" aria-label="@L.Ui("play.hunt") +">+</button>
-                        }
-                    </span>
-                </div>
-            </div>
+            <HuntCounter Hunt="v.Hunt" Mine="@(v.Step == OnlineStep.Cycle ? Side.Session?.State.Hunt : null)" Adjust="d => Side.ChangeAsync(s => s.AdjustHunt(d))" />
         </div>
         <p class="hint">@L.Ui($"online.agenda.note.{v.Agenda?.Id}")</p>
         <div class="online-head-tools">
@@ -64,19 +49,10 @@ else
     <Problems Items="Side.Problems" />
 
     <TablePanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync" />
-    @if (_offBlockDetached)
-    {
-        <section class="panel tb-detached">
-            <span>@L.Ui("solo.offblock.detached")</span>
-            <button class="btn small" type="button" @onclick="() => _offBlockDetached = false">@L.Ui("online.table.bringBack")</button>
-        </section>
-    }
-    else
-    {
+    <DetachablePanel Url="online/solo/offblock?window=true" WindowName="olomoc-solo-offblock" DetachedText="solo.offblock.detached"
+                     DetachTitle="online.offblock.detach.title" @bind-Detached="_offBlockDetached" Context="detach">
         <OffBlockPanel View="v" Send="SendAsync">
-            <HeadContent>
-                <button class="btn small" type="button" title="@L.Ui("online.offblock.detach.title")" @onclick="DetachOffBlockAsync">@L.Ui("equipment.detach")</button>
-            </HeadContent>
+            <HeadContent>@detach</HeadContent>
             <PhaseContent Context="phase">
                 <SoloPhaseActions Game="Channel.Game" Phase="phase" Reported="Report" />
             </PhaseContent>
@@ -84,22 +60,11 @@ else
                 <SoloPanel View="v" Game="Channel.Game" Changed="() => RefreshAsync()" />
             </ChildContent>
         </OffBlockPanel>
-    }
-    @if (_campsDetached)
-    {
-        <section class="panel tb-detached">
-            <span>@L.Ui("online.camps.detached")</span>
-            <button class="btn small" type="button" @onclick="() => _campsDetached = false">@L.Ui("online.table.bringBack")</button>
-        </section>
-    }
-    else
-    {
-        <CampsPanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync">
-            <HeadContent>
-                <button class="btn small" type="button" title="@L.Ui("online.camps.detach.title")" @onclick="DetachCampsAsync">@L.Ui("equipment.detach")</button>
-            </HeadContent>
-        </CampsPanel>
-    }
+    </DetachablePanel>
+    <DetachablePanel Url="online/solo/camps?window=true" WindowName="olomoc-solo-camps" Width="1000" DetachedText="online.camps.detached"
+                     DetachTitle="online.camps.detach.title" @bind-Detached="_campsDetached" Context="detach">
+        <CampsPanel View="v" Send="SendAsync" OtherChanged="UpdateSystemAsync"><HeadContent>@detach</HeadContent></CampsPanel>
+    </DetachablePanel>
     <GameLog View="v" />
 }
 
@@ -125,18 +90,6 @@ else
     // device's game too (each window taken back when another saves it). Blocked by the browser: in the page.
     private bool _offBlockDetached;
     private bool _campsDetached;
-
-    private async Task DetachOffBlockAsync()
-    {
-        if (await JS.InvokeAsync<bool>("olomoc.openWindow", "online/solo/offblock?window=true", "olomoc-solo-offblock", 900, 900))
-            _offBlockDetached = true;
-    }
-
-    private async Task DetachCampsAsync()
-    {
-        if (await JS.InvokeAsync<bool>("olomoc.openWindow", "online/solo/camps?window=true", "olomoc-solo-camps", 1000, 900))
-            _campsDetached = true;
-    }
 
     // The System's card played or passed under its phase (Hors Bloc): what it answered.
     private async Task Report(IReadOnlyList<Problem>? problems)

@@ -1,21 +1,14 @@
-using System.Net;
-using System.Net.Http.Json;
+using Olomoc.Services;
 using Olomoc.Tournaments;
 
 namespace Olomoc.Pairings.Services;
-
-/// <summary>API response: the value, or the problems that prevented it.</summary>
-public sealed record ApiResult<T>(T? Value, IReadOnlyList<Problem> Problems)
-{
-    public bool Ok => Problems.Count == 0;
-}
 
 /// <summary>
 /// Calls to the tournaments API (/api/tournaments, same origin). Tokens (organizer, player) go in
 /// the headers. Server unreachable or overloaded: "network" or "tooManyRequests" problem, shown
 /// like the others.
 /// </summary>
-public sealed class TournamentApi(HttpClient http)
+public sealed class TournamentApi(ApiClient api)
 {
     private const string Root = "/api/tournaments";
 
@@ -97,34 +90,6 @@ public sealed class TournamentApi(HttpClient http)
     public Task<ApiResult<string>> ExportAsync(string code, string organizer) =>
         SendAsync<string>(HttpMethod.Get, $"{Root}/{code}/export", null, organizer);
 
-    private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string url, object? body, string? organizer = null, string? player = null)
-    {
-        using var request = new HttpRequestMessage(method, url);
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: TournamentJson.Options);
-        if (!string.IsNullOrEmpty(organizer)) request.Headers.Add(TournamentHeaders.Organizer, organizer);
-        if (!string.IsNullOrEmpty(player)) request.Headers.Add(TournamentHeaders.Player, player);
-        try
-        {
-            using var response = await http.SendAsync(request);
-            if (response.IsSuccessStatusCode)
-            {
-                object? value = typeof(T) == typeof(bool) ? true
-                    : typeof(T) == typeof(string) ? await response.Content.ReadAsStringAsync()
-                    : await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options);
-                return new((T?)value, Array.Empty<Problem>());
-            }
-            if (response.StatusCode == HttpStatusCode.TooManyRequests) return Failure<T>("tooManyRequests");
-            var problems = await ReadProblemsAsync(response);
-            return new(default, problems.Count > 0 ? problems : new[] { Problem.Of("server", ((int)response.StatusCode).ToString()) });
-        }
-        catch (HttpRequestException) { return Failure<T>("network"); }
-    }
-
-    private static async Task<IReadOnlyList<Problem>> ReadProblemsAsync(HttpResponseMessage response)
-    {
-        try { return (await response.Content.ReadFromJsonAsync<ProblemList>(TournamentJson.Options))?.Problems ?? Array.Empty<Problem>(); }
-        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException) { return Array.Empty<Problem>(); }
-    }
-
-    private static ApiResult<T> Failure<T>(string key) => new(default, new[] { Problem.Of(key) });
+    private Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string url, object? body, string? organizer = null, string? player = null) =>
+        api.SendAsync<T>(method, url, body, (TournamentHeaders.Organizer, organizer), (TournamentHeaders.Player, player));
 }

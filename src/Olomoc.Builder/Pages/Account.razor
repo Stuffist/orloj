@@ -245,7 +245,7 @@ else
         : null;
 
     // API call: forms disabled during the call, report under the form.
-    private async Task Run<T>(string form, Func<Task<AccountResult<T>>> call, Func<T?, string?> success)
+    private async Task Run<T>(string form, Func<Task<ApiResult<T>>> call, Func<T?, string?> success)
     {
         _busy = true;
         _status.Remove(form);

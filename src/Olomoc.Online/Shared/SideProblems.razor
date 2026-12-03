@@ -1,0 +1,13 @@
+@* The problems of the player's side's last upload (MySide), shown again when they change. *@
+@implements IDisposable
+@inject MySide Side
+
+<Problems Items="Side.Problems" />
+
+@code {
+    protected override void OnInitialized() => Side.Changed += OnChanged;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Side.Changed -= OnChanged;
+}

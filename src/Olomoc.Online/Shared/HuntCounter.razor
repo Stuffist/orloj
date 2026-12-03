@@ -1,0 +1,20 @@
+@* The shared hunt (its tokens), with − and + for the player who can change it. *@
+@inject LocalizationService L
+
+<div class="play-counters online-hunt">
+    <div class="counter hunt @(Hunt >= GameSession.MaxHunt ? "lost" : null)" title="@L.Ui("online.hunt.title")">
+        <span class="counter-label">@L.Ui("play.hunt")</span>
+        <span class="counter-track">
+            @if (Mine is { } mine) { <button class="step" @onclick="() => Adjust.InvokeAsync(-1)" disabled="@(mine == 0)" title="@L.Ui("online.hunt.minus")" aria-label="@L.Ui("play.hunt") −">−</button> }
+            <TokenTrack Token="hunt" Count="Hunt" Max="GameSession.MaxHunt" />
+            @if (Mine is not null) { <button class="step" @onclick="() => Adjust.InvokeAsync(1)" disabled="@(Hunt >= GameSession.MaxHunt)" aria-label="@L.Ui("play.hunt") +">+</button> }
+        </span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Hunt { get; set; }
+    /// <summary>The player's own hunt tokens (− down to 0); null: not theirs to change.</summary>
+    [Parameter] public int? Mine { get; set; }
+    [Parameter] public EventCallback<int> Adjust { get; set; }
+}

@@ -1,0 +1,37 @@
+@* A panel of the page that can go into its own window (another screen): its "Detach" button is the
+   context, for the panel's header; detached, a line to bring it back. Window blocked by the browser:
+   it stays in the page. Detached: bound to the page (@bind-Detached), kept from one step to the next. *@
+@inject LocalizationService L
+@inject IJSRuntime JS
+
+@if (Detached)
+{
+    <section class="panel tb-detached">
+        <span>@L.Ui(DetachedText)</span>
+        <button class="btn small" type="button" @onclick="() => SetAsync(false)">@L.Ui("online.table.bringBack")</button>
+    </section>
+}
+else
+{
+    @ChildContent(@<button class="btn small" type="button" title="@L.Ui(DetachTitle)" @onclick="DetachAsync">@L.Ui("equipment.detach")</button>)
+}
+
+@code {
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+    [Parameter, EditorRequired] public string WindowName { get; set; } = "";
+    [Parameter] public int Width { get; set; } = 900;
+    [Parameter] public int Height { get; set; } = 900;
+    /// <summary>Text keys: shown once detached, title of the button.</summary>
+    [Parameter, EditorRequired] public string DetachedText { get; set; } = "";
+    [Parameter, EditorRequired] public string DetachTitle { get; set; } = "";
+    [Parameter] public bool Detached { get; set; }
+    [Parameter] public EventCallback<bool> DetachedChanged { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<RenderFragment> ChildContent { get; set; } = default!;
+
+    private async Task DetachAsync()
+    {
+        if (await JS.InvokeAsync<bool>("olomoc.openWindow", Url, WindowName, Width, Height)) await SetAsync(true);
+    }
+
+    private Task SetAsync(bool detached) => DetachedChanged.InvokeAsync(detached);
+}

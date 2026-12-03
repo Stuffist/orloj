@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using Olomoc.Models;
 using Olomoc.Services;
@@ -11,7 +10,7 @@ namespace Olomoc.Builder.Shared;
 /// admin), texts of each language, state of the changes, and saving (/api/admin/catalog).
 /// Independent of CatalogService: read again after each save.
 /// </summary>
-public sealed class AdminCatalogApi(HttpClient http)
+public sealed class AdminCatalogApi(ApiClient api, HttpClient http)
 {
     private const string Root = "/api/admin/catalog";
     public const string ExportUrl = Root + "/export";
@@ -43,38 +42,19 @@ public sealed class AdminCatalogApi(HttpClient http)
     /// <summary>"new", "modified" or null for an entry of a collection (cogs, equipment, factions).</summary>
     public string? StatusOf(string collection, string key) => Status.Entries.GetValueOrDefault(collection)?.GetValueOrDefault(key);
 
-    public Task<AccountResult<bool>> SaveCogAsync(CogEdit edit) => SendAsync<bool>(HttpMethod.Put, $"cogs/{Uri.EscapeDataString(edit.Cog.Id)}", edit);
+    public Task<ApiResult<bool>> SaveCogAsync(CogEdit edit) => SendAsync<bool>(HttpMethod.Put, $"cogs/{Uri.EscapeDataString(edit.Cog.Id)}", edit);
 
-    public Task<AccountResult<bool>> SaveEquipmentAsync(EquipmentEdit edit) =>
+    public Task<ApiResult<bool>> SaveEquipmentAsync(EquipmentEdit edit) =>
         SendAsync<bool>(HttpMethod.Put, $"equipment/{Uri.EscapeDataString(edit.Equipment.Id)}", edit);
 
-    public Task<AccountResult<bool>> SaveFactionAsync(string code, FactionEdit edit) => SendAsync<bool>(HttpMethod.Put, $"factions/{code}", edit);
+    public Task<ApiResult<bool>> SaveFactionAsync(string code, FactionEdit edit) => SendAsync<bool>(HttpMethod.Put, $"factions/{code}", edit);
 
-    public Task<AccountResult<bool>> SetPublishedAsync(string collection, string id, bool published) =>
+    public Task<ApiResult<bool>> SetPublishedAsync(string collection, string id, bool published) =>
         SendAsync<bool>(HttpMethod.Put, $"{collection}/{Uri.EscapeDataString(id)}/published", new PublishedRequest(published));
 
     /// <summary>Cancels the changes of an entry (repository version); a new entry disappears.</summary>
-    public Task<AccountResult<bool>> RevertAsync(string collection, string id) =>
+    public Task<ApiResult<bool>> RevertAsync(string collection, string id) =>
         SendAsync<bool>(HttpMethod.Delete, $"{collection}/{Uri.EscapeDataString(id)}", null);
 
-    private async Task<AccountResult<T>> SendAsync<T>(HttpMethod method, string path, object? body)
-    {
-        using var request = new HttpRequestMessage(method, $"{Root}/{path}");
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: TournamentJson.Options);
-        try
-        {
-            using var response = await http.SendAsync(request);
-            if (response.StatusCode == HttpStatusCode.NoContent) return new(typeof(T) == typeof(bool) ? (T)(object)true : default, []);
-            if (response.IsSuccessStatusCode) return new(await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options), []);
-            if (response.StatusCode == HttpStatusCode.Unauthorized) return new(default, [Problem.Of("signedOut")]);
-            try
-            {
-                if ((await response.Content.ReadFromJsonAsync<ProblemList>(TournamentJson.Options))?.Problems is { Count: > 0 } problems)
-                    return new(default, problems);
-            }
-            catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException) { }
-            return new(default, [response.StatusCode == HttpStatusCode.TooManyRequests ? Problem.Of("tooManyRequests") : Problem.Of("server", ((int)response.StatusCode).ToString())]);
-        }
-        catch (HttpRequestException) { return new(default, [Problem.Of("network")]); }
-    }
+    private Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body) => api.SendAsync<T>(method, $"{Root}/{path}", body);
 }

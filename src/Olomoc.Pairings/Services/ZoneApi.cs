@@ -1,5 +1,4 @@
-using System.Net;
-using System.Net.Http.Json;
+using Olomoc.Services;
 using Olomoc.Tournaments;
 using Olomoc.Tournaments.Stats;
 using Olomoc.Zones;
@@ -11,7 +10,7 @@ namespace Olomoc.Pairings.Services;
 /// The entry token of a game entered from this device goes in a header. Server unreachable or
 /// overloaded: "network" or "tooManyRequests" problem.
 /// </summary>
-public sealed class ZoneApi(HttpClient http)
+public sealed class ZoneApi(ApiClient api)
 {
     private const string Root = "/api/zones", Admin = "/api/admin/zones";
 
@@ -43,7 +42,7 @@ public sealed class ZoneApi(HttpClient http)
     {
         using var content = new ByteArrayContent(image);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
-        return await SendContentAsync(HttpMethod.Put, $"{Root}/{Esc(code)}/games/{id}/photo", content, token);
+        return await api.SendContentAsync<bool>(HttpMethod.Put, $"{Root}/{Esc(code)}/games/{id}/photo", content, (ZoneHeaders.Entry, token));
     }
 
     public Task<ApiResult<bool>> DeletePhotoAsync(string code, long id, string? token) =>
@@ -64,37 +63,5 @@ public sealed class ZoneApi(HttpClient http)
     private static string Esc(string code) => Uri.EscapeDataString(code);
 
     private Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string url, object? body, string? entryToken = null) =>
-        SendContentAsync<T>(method, url, body is null ? null : JsonContent.Create(body, body.GetType(), options: TournamentJson.Options), entryToken);
-
-    private Task<ApiResult<bool>> SendContentAsync(HttpMethod method, string url, HttpContent content, string? entryToken) =>
-        SendContentAsync<bool>(method, url, content, entryToken);
-
-    private async Task<ApiResult<T>> SendContentAsync<T>(HttpMethod method, string url, HttpContent? content, string? entryToken)
-    {
-        using var request = new HttpRequestMessage(method, url);
-        request.Content = content;
-        if (!string.IsNullOrEmpty(entryToken)) request.Headers.Add(ZoneHeaders.Entry, entryToken);
-        try
-        {
-            using var response = await http.SendAsync(request);
-            if (response.IsSuccessStatusCode)
-            {
-                object? value = typeof(T) == typeof(bool) ? true : await response.Content.ReadFromJsonAsync<T>(TournamentJson.Options);
-                return new((T?)value, Array.Empty<Problem>());
-            }
-            if (response.StatusCode == HttpStatusCode.TooManyRequests) return Failure<T>("tooManyRequests");
-            if (response.StatusCode == HttpStatusCode.Unauthorized) return Failure<T>("signedOut");
-            var problems = await ReadProblemsAsync(response);
-            return new(default, problems.Count > 0 ? problems : new[] { Problem.Of("server", ((int)response.StatusCode).ToString()) });
-        }
-        catch (HttpRequestException) { return Failure<T>("network"); }
-    }
-
-    private static async Task<IReadOnlyList<Problem>> ReadProblemsAsync(HttpResponseMessage response)
-    {
-        try { return (await response.Content.ReadFromJsonAsync<ProblemList>(TournamentJson.Options))?.Problems ?? Array.Empty<Problem>(); }
-        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException) { return Array.Empty<Problem>(); }
-    }
-
-    private static ApiResult<T> Failure<T>(string key) => new(default, new[] { Problem.Of(key) });
+        api.SendAsync<T>(method, url, body, (ZoneHeaders.Entry, entryToken));
 }

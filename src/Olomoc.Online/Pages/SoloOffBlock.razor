@@ -1,83 +1,14 @@
 @page "/online/solo/offblock"
-@implements IDisposable
-@inject LocalizationService L
-@inject CatalogService Catalog
-@inject SoloChannel Channel
-@inject MySide Side
 
-@* "Hors Bloc" of the solo game alone: window detached from the solo page (?window=true, compact header),
-   on another screen. The game is the device's (localStorage), each window its own copy, taken back
-   when another one saves it; the System's card is played or passed here too, under its phase, and its
-   turn followed in the frame under the planning. *@
-
-@if (!_ready)
-{
-    <p class="loading">@(L.Loaded ? L.Ui("app.loading") : "…")</p>
-}
-else if (Channel.Game is null || _view is not { } v)
-{
-    <p class="hint">@L.Ui("solo.window.none")</p>
-}
-else
-{
-    <SoloWindowMeta View="v" />
-    <Problems Items="_problems" />
-    <Problems Items="Side.Problems" />
-    <OffBlockPanel View="v" Send="SendAsync">
+@* "Hors Bloc" of the solo game alone, in a detached window (SoloWindow): the System's card is played or
+   passed here too, under its phase, and its turn followed in the frame under the planning. *@
+<SoloWindow Context="w">
+    <OffBlockPanel View="w.View" Send="w.Send">
         <PhaseContent Context="phase">
-            <SoloPhaseActions Game="Channel.Game" Phase="phase" Reported="Report" />
+            <SoloPhaseActions Game="w.Game" Phase="phase" Reported="w.Report" />
         </PhaseContent>
         <ChildContent>
-            <SoloPanel View="v" Game="Channel.Game" Changed="() => RefreshAsync()" />
+            <SoloPanel View="w.View" Game="w.Game" Changed="w.Refresh" />
         </ChildContent>
     </OffBlockPanel>
-}
-
-@code {
-    private bool _ready;
-    private OnlineView? _view;
-    private IReadOnlyList<Problem>? _problems;
-
-    protected override async Task OnInitializedAsync()
-    {
-        L.Changed += OnChanged;
-        Side.Changed += OnChanged;
-        Side.Use(Channel);
-        Channel.Changed += OnSoloChanged;
-        await L.EnsureLoadedAsync();
-        await Catalog.EnsureLoadedAsync();
-        await Channel.EnsureLoadedAsync();
-        await RefreshAsync(force: true);
-        _ready = true;
-    }
-
-    private async Task RefreshAsync(bool force = false)
-    {
-        _view = await Channel.GetViewAsync();
-        if (_view is not null) Side.Apply(_view, force);
-    }
-
-    private async Task SendAsync(OnlineCommand command)
-    {
-        var result = await Channel.SendAsync(command);
-        _problems = result.Problems;
-        await RefreshAsync(force: !result.Ok);
-    }
-
-    private void Report(IReadOnlyList<Problem>? problems) => _problems = problems;
-
-    private void OnChanged() => InvokeAsync(StateHasChanged);
-
-    private Task OnSoloChanged() => InvokeAsync(async () =>
-    {
-        await RefreshAsync();
-        StateHasChanged();
-    });
-
-    public void Dispose()
-    {
-        L.Changed -= OnChanged;
-        Side.Changed -= OnChanged;
-        Channel.Changed -= OnSoloChanged;
-    }
-}
+</SoloWindow>

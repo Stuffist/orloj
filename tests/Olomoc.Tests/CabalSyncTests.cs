@@ -124,9 +124,9 @@ public class CabalSyncTests
         public string[] Names(string user) => _accounts.GetValueOrDefault(user)?.Values
             .Where(v => v.Cabal is not null).OrderByDescending(v => v.At).Select(v => v.Cabal!.Name!).ToArray() ?? [];
 
-        public Task<AccountResult<CabalSyncResult>> SyncCabalsAsync(IReadOnlyList<CabalChange> changes)
+        public Task<ApiResult<CabalSyncResult>> SyncCabalsAsync(IReadOnlyList<CabalChange> changes)
         {
-            if (!Online) return Task.FromResult(new AccountResult<CabalSyncResult>(null, [Problem.Of("network")]));
+            if (!Online) return Task.FromResult(new ApiResult<CabalSyncResult>(null, [Problem.Of("network")]));
             if (!_accounts.TryGetValue(User!, out var account)) _accounts[User!] = account = new();
             var applied = 0;
             foreach (var change in changes)
@@ -138,10 +138,10 @@ public class CabalSyncTests
             }
             var cabals = account.Values.Where(v => v.Cabal is not null).OrderByDescending(v => v.At)
                 .Select(v => new SavedCabal(v.At, v.Cabal!, Public: true)).ToList();
-            return Task.FromResult(new AccountResult<CabalSyncResult>(new(cabals, applied, []), []));
+            return Task.FromResult(new ApiResult<CabalSyncResult>(new(cabals, applied, []), []));
         }
 
-        public Task<AccountResult<bool>> SetCabalVisibilityAsync(string name, bool isPublic) =>
-            Task.FromResult(new AccountResult<bool>(true, []));
+        public Task<ApiResult<bool>> SetCabalVisibilityAsync(string name, bool isPublic) =>
+            Task.FromResult(new ApiResult<bool>(true, []));
     }
 }

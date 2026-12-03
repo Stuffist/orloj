@@ -53,18 +53,8 @@ else
             }
             @if (v.Step is OnlineStep.Cycle or OnlineStep.Finished)
             {
-                var hunt = SharedHunt(v);
                 var mine = v.Me is not null && Side.Session is not null && v.Step == OnlineStep.Cycle;
-                <div class="play-counters online-hunt">
-                    <div class="counter hunt @(hunt >= GameSession.MaxHunt ? "lost" : null)" title="@L.Ui("online.hunt.title")">
-                        <span class="counter-label">@L.Ui("play.hunt")</span>
-                        <span class="counter-track">
-                            @if (mine) { <button class="step" @onclick="() => AdjustHuntAsync(-1)" disabled="@(Side.Session!.State.Hunt == 0)" title="@L.Ui("online.hunt.minus")" aria-label="@L.Ui("play.hunt") −">−</button> }
-                            <TokenTrack Token="hunt" Count="hunt" Max="GameSession.MaxHunt" />
-                            @if (mine) { <button class="step" @onclick="() => AdjustHuntAsync(1)" disabled="@(hunt >= GameSession.MaxHunt)" aria-label="@L.Ui("play.hunt") +">+</button> }
-                        </span>
-                    </div>
-                </div>
+                <HuntCounter Hunt="SharedHunt(v)" Mine="@(mine ? Side.Session!.State.Hunt : null)" Adjust="AdjustHuntAsync" />
             }
         </div>
         <ScenarioBox View="v" Send="SendAsync" />
@@ -187,91 +177,28 @@ else
     // server, and in "My online games" to resume it).
     private bool IsCurrent => string.Equals(Current.OnlineCode, Code, StringComparison.OrdinalIgnoreCase);
 
-    // "Hors Bloc" (scenario…): in the page, or detached into its own window (another screen).
-    private bool _offBlockDetached;
+    // The table, "Hors Bloc" and both sides: in the page, or each detached into its own window
+    // (another screen), where it can be played too (the player's side editable).
+    private bool _tableDetached, _offBlockDetached, _campsDetached;
 
-    private async Task DetachOffBlockAsync()
-    {
-        if (await JS.InvokeAsync<bool>("olomoc.openWindow", $"online/g/{Code}/offblock?window=true", $"olomoc-offblock-{Code}", 900, 900))
-            _offBlockDetached = true;
-    }
+    private RenderFragment Table(OnlineView v) =>
+        @<DetachablePanel Url="@($"online/g/{Code}/table?window=true")" WindowName="@($"olomoc-table-{Code}")" Width="1500" Height="950"
+                          DetachedText="online.table.detached" DetachTitle="online.table.detach.title" @bind-Detached="_tableDetached" Context="detach">
+            <TablePanel View="v" Send="SendAsync"><HeadContent>@detach</HeadContent></TablePanel>
+        </DetachablePanel>;
 
-    private RenderFragment OffBlock(OnlineView v) => __builder =>
-    {
-        if (_offBlockDetached)
-        {
-            <section class="panel tb-detached">
-                <span>@L.Ui("online.offblock.detached")</span>
-                <button class="btn small" type="button" @onclick="() => _offBlockDetached = false">@L.Ui("online.table.bringBack")</button>
-            </section>
-        }
-        else
-        {
-            <OffBlockPanel View="v" Send="SendAsync">
-                <HeadContent>
-                    <button class="btn small" type="button" title="@L.Ui("online.offblock.detach.title")" @onclick="DetachOffBlockAsync">@L.Ui("equipment.detach")</button>
-                </HeadContent>
-            </OffBlockPanel>
-        }
-    };
+    private RenderFragment OffBlock(OnlineView v) =>
+        @<DetachablePanel Url="@($"online/g/{Code}/offblock?window=true")" WindowName="@($"olomoc-offblock-{Code}")"
+                          DetachedText="online.offblock.detached" DetachTitle="online.offblock.detach.title" @bind-Detached="_offBlockDetached" Context="detach">
+            <OffBlockPanel View="v" Send="SendAsync"><HeadContent>@detach</HeadContent></OffBlockPanel>
+        </DetachablePanel>;
 
-    // Both sides under the table: in the page, or detached into their own window (another screen),
-    // where the player's side stays editable. Window blocked by the browser: they stay in the page.
-    private bool _campsDetached;
+    private RenderFragment Camps(OnlineView v) =>
+        @<DetachablePanel Url="@($"online/g/{Code}/camps?window=true")" WindowName="@($"olomoc-camps-{Code}")" Width="1000"
+                          DetachedText="online.camps.detached" DetachTitle="online.camps.detach.title" @bind-Detached="_campsDetached" Context="detach">
+            <CampsPanel View="v" Send="SendAsync"><HeadContent>@detach</HeadContent></CampsPanel>
+        </DetachablePanel>;
 
-    private async Task DetachCampsAsync()
-    {
-        if (await JS.InvokeAsync<bool>("olomoc.openWindow", $"online/g/{Code}/camps?window=true", $"olomoc-camps-{Code}", 1000, 900))
-            _campsDetached = true;
-    }
-
-    private RenderFragment Camps(OnlineView v) => __builder =>
-    {
-        if (_campsDetached)
-        {
-            <section class="panel tb-detached">
-                <span>@L.Ui("online.camps.detached")</span>
-                <button class="btn small" type="button" @onclick="() => _campsDetached = false">@L.Ui("online.table.bringBack")</button>
-            </section>
-        }
-        else
-        {
-            <CampsPanel View="v" Send="SendAsync">
-                <HeadContent>
-                    <button class="btn small" type="button" title="@L.Ui("online.camps.detach.title")" @onclick="DetachCampsAsync">@L.Ui("equipment.detach")</button>
-                </HeadContent>
-            </CampsPanel>
-        }
-    };
-
-    // Table: in the page, or detached into its own window (another screen), where it can be played too.
-    // Window blocked by the browser: it stays in the page.
-    private bool _tableDetached;
-
-    private async Task DetachTableAsync()
-    {
-        if (await JS.InvokeAsync<bool>("olomoc.openWindow", $"online/g/{Code}/table?window=true", $"olomoc-table-{Code}", 1500, 950))
-            _tableDetached = true;
-    }
-
-    private RenderFragment Table(OnlineView v) => __builder =>
-    {
-        if (_tableDetached)
-        {
-            <section class="panel tb-detached">
-                <span>@L.Ui("online.table.detached")</span>
-                <button class="btn small" type="button" @onclick="() => _tableDetached = false">@L.Ui("online.table.bringBack")</button>
-            </section>
-        }
-        else
-        {
-            <TablePanel View="v" Send="SendAsync">
-                <HeadContent>
-                    <button class="btn small" type="button" title="@L.Ui("online.table.detach.title")" @onclick="DetachTableAsync">@L.Ui("equipment.detach")</button>
-                </HeadContent>
-            </TablePanel>
-        }
-    };
 
     // Back to the lobby (names and cabals kept), after a confirmation: the setup, the mat, the cards and the sheets are lost.
     private async Task RestartAsync()

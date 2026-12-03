@@ -1,0 +1,88 @@
+@* A panel of the solo game alone (both sides, "Hors Bloc"): window detached from the solo page
+   (?window=true, compact header), on another screen. The game is the device's (localStorage), each
+   window its own copy, taken back when another one saves it. *@
+@implements IDisposable
+@inject LocalizationService L
+@inject CatalogService Catalog
+@inject SoloChannel Channel
+@inject MySide Side
+
+@if (!_ready)
+{
+    <p class="loading">@(L.Loaded ? L.Ui("app.loading") : "…")</p>
+}
+else if (Channel.Game is not { } game || _view is not { } v)
+{
+    <p class="hint">@L.Ui("solo.window.none")</p>
+}
+else
+{
+    <SoloWindowMeta View="v" />
+    <Problems Items="_problems" />
+    <SideProblems />
+    @ChildContent(new(v, game, SendAsync, UpdateSystemAsync, () => RefreshAsync(), Report))
+}
+
+@code {
+    /// <summary>
+    /// The panel shown: the game's view and the game, how to send a command or change the System's
+    /// sheet, to read the game again, to show problems.
+    /// </summary>
+    public sealed record Context(OnlineView View, OnlineGame Game, Func<OnlineCommand, Task> Send,
+        Func<GameState, string?, Task> UpdateSystem, Func<Task> Refresh, Action<IReadOnlyList<Problem>?> Report);
+
+    [Parameter, EditorRequired] public RenderFragment<Context> ChildContent { get; set; } = default!;
+
+    private bool _ready;
+    private OnlineView? _view;
+    private IReadOnlyList<Problem>? _problems;
+
+    protected override async Task OnInitializedAsync()
+    {
+        L.Changed += OnChanged;
+        Side.Use(Channel);
+        Channel.Changed += OnSoloChanged;
+        await L.EnsureLoadedAsync();
+        await Catalog.EnsureLoadedAsync();
+        await Channel.EnsureLoadedAsync();
+        await RefreshAsync(force: true);
+        _ready = true;
+    }
+
+    private async Task RefreshAsync(bool force = false)
+    {
+        _view = await Channel.GetViewAsync();
+        if (_view is not null) Side.Apply(_view, force);
+    }
+
+    private async Task SendAsync(OnlineCommand command)
+    {
+        var result = await Channel.SendAsync(command);
+        _problems = result.Problems;
+        await RefreshAsync(force: !result.Ok);
+    }
+
+    private async Task UpdateSystemAsync(GameState state, string? note)
+    {
+        var result = await Channel.UpdateSystemAsync(state, note);
+        _problems = result.Problems;
+        await RefreshAsync();
+    }
+
+    private void Report(IReadOnlyList<Problem>? problems) => _problems = problems;
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private Task OnSoloChanged() => InvokeAsync(async () =>
+    {
+        await RefreshAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        L.Changed -= OnChanged;
+        Channel.Changed -= OnSoloChanged;
+        Side.Use(null);
+    }
+}

@@ -10,6 +10,7 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 // Shared.
 builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
+builder.Services.AddScoped<ApiClient>();                // the site's API: answers and problems, session closed
 builder.Services.AddScoped<LocalizationService>();
 builder.Services.AddScoped<AccountService>();           // session (cookie)
 builder.Services.AddScoped<ICabalCloud>(sp => sp.GetRequiredService<AccountService>());   // account cabals

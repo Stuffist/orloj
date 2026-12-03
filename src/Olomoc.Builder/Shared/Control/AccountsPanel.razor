@@ -128,7 +128,7 @@
     private Task ReloadAsync() => LoadAsync(_shown, _recent);
 
     // Action on an account: report, list read again, page figures read again.
-    private async Task RunAsync<T>(Func<Task<AccountResult<T>>> call, Func<T?, string> success)
+    private async Task RunAsync<T>(Func<Task<ApiResult<T>>> call, Func<T?, string> success)
     {
         _busy = true;
         try
