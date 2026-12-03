@@ -230,7 +230,7 @@ else
                         var (w, l) = (t.Width, t.Length);
                         <g class="tb-piece tb-template @(p.Magnet ? "magnet" : null) @(p.Id == _selected ? "selected" : null)" data-piece="@p.Id"
                            data-movable="@(Free(p) ? "" : null)" data-at="@Num(x) @Num(y)" data-rotate="@r" data-capsule="@Num(l) @Num(w)"
-                           data-magnet="@(p.Magnet ? "" : null)" data-blocked="" transform="translate(@Num(x) @Num(y)) rotate(@r)">
+                           data-magnet="@(p.Magnet ? "" : null)" data-blocked="" data-kept="" transform="translate(@Num(x) @Num(y)) rotate(@r)">
                             <title>@Name(p)</title>
                             <image href="@Src(t.Image)" x="@Num(-w / 2)" y="@Num(-l / 2)" width="@Num(w)" height="@Num(l)" preserveAspectRatio="none" />
                             @if (p.Magnet)
@@ -250,7 +250,7 @@ else
                         var radius = Radius(p);
                         <g class="tb-piece tb-token @SeatClass(p) @(Out(p) ? "tb-out" : null) @(p.Id == _selected ? "selected" : null) @(Sibling(p) ? "linked" : null)"
                            data-piece="@p.Id" data-movable="@(Free(p) ? "" : null)" data-at="@Num(x) @Num(y)" data-rotate="@r" data-radius="@Num(radius)"
-                           data-blocked="@(TableGeometry.IsBlocked(p.Kind, p.Ref) ? "" : null)"
+                           data-blocked="@(TableGeometry.IsBlocked(p.Kind, p.Ref) ? "" : null)" data-kept="@(TableGeometry.IsKeptOn(p.Kind, p.Ref) ? "" : null)"
                            data-obstacle="@(TableGeometry.IsObjective(p.Kind, p.Ref) ? "objective" : TableGeometry.IsMiniature(p.Kind, p.Ref) ? "miniature" : null)"
                            transform="translate(@Num(x) @Num(y)) rotate(@r)">
                             <title>@Name(p)</title>
@@ -968,11 +968,14 @@ else
     }
 
     // A miniature or a template put down over an objective, or a miniature over another (placed, pasted,
-    // moved by the arrows, turned): pushed out to touch it (TableGeometry; js/table.js does the same
-    // while dragging). Self: the piece moved, if it is already on the table.
+    // moved by the arrows, turned): pushed out to touch it; these and the objectives kept whole on the
+    // mat (TableGeometry; js/table.js does the same while dragging). Self: the piece moved, if it is
+    // already on the table.
     private (double X, double Y) Clear(PieceKind kind, string @ref, double x, double y, int rotation, int? self = null)
     {
-        if (!TableGeometry.IsBlocked(kind, @ref) || View.Table is not { } table) return (x, y);
+        if (!TableGeometry.IsKeptOn(kind, @ref) || View.Table is not { } table) return (x, y);
+        const double mat = TableManifest.BoardSize;
+        if (!TableGeometry.IsBlocked(kind, @ref)) return Rounded(TableGeometry.OnMat(x, y, Radius(new TablePiece { Kind = kind, Ref = @ref }), mat));
         var blocking = OnBoard(table).Where(p => p.Id != self && TableGeometry.Blocks(kind, @ref, p)).ToList();
         var obstacles = blocking.Where(HasBase)
             .Select(p => { var (ox, oy, _) = At(p); return new TableGeometry.Disc(ox, oy, Radius(p)); }).ToList();
@@ -982,11 +985,10 @@ else
         var outlines = blocking.Where(p => p.Kind == PieceKind.Terrain)
             .Select(p => (Piece: p, Outline: Files.Manifest.TerrainOf(p.Ref)?.Outline)).Where(t => t.Outline is { Count: >= 3 })
             .Select(t => { var (tx, ty, tr) = At(t.Piece); return TableGeometry.Place(t.Outline!, tx, ty, tr); }).ToList();
-        if (obstacles.Count + templates.Count + outlines.Count == 0) return (x, y);
-        var (cx, cy) = kind == PieceKind.Template
-            ? Files.Manifest.Template(@ref) is { } t ? TableGeometry.ClearCapsule(x, y, rotation, t.Length, t.Width, obstacles) : (x, y)
-            : TableGeometry.ClearBase(x, y, Radius(new TablePiece { Kind = kind, Ref = @ref }), obstacles, templates, outlines);
-        return (cx, cy) == (x, y) ? (x, y) : (Math.Round(cx, 1), Math.Round(cy, 1));
+        return Rounded(kind == PieceKind.Template
+            ? Files.Manifest.Template(@ref) is { } t ? TableGeometry.ClearCapsule(x, y, rotation, t.Length, t.Width, obstacles, mat) : (x, y)
+            : TableGeometry.ClearBase(x, y, Radius(new TablePiece { Kind = kind, Ref = @ref }), obstacles, templates, outlines, mat));
+        (double X, double Y) Rounded((double X, double Y) p) => p == (x, y) ? p : (Math.Round(p.X, 1), Math.Round(p.Y, 1));
     }
 
     // The outline of solid terrain, for js/table.js ("x,y x,y …", mm from its centre, unturned); none for a zone.

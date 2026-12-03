@@ -4,7 +4,7 @@ using static Olomoc.Online.TableGeometry;
 
 namespace Olomoc.Tests;
 
-/// <summary>Cogs' bases and movement templates kept off the objectives (TableGeometry, js/table.js).</summary>
+/// <summary>Cogs' bases and movement templates kept off the objectives, and with the objectives on the mat (TableGeometry, js/table.js).</summary>
 public class TableGeometryTests
 {
     private static readonly Disc Objective = new(200, 200, 15);       // a 30 mm objective
@@ -82,6 +82,34 @@ public class TableGeometryTests
         Assert.InRange(Gap(wedged), -Tolerance, Tolerance);
         Assert.InRange(Distance(wedged, (cog.X, cog.Y)), 30 - Tolerance, 30 + Tolerance);
         Assert.True(wedged.Y > 200);                                                      // on the side it came from
+    }
+
+    // ---- The mat's edges ----
+
+    private const double Mat = TableManifest.BoardSize;
+
+    [Fact]
+    public void Miniatures_templates_and_objectives_stay_whole_on_the_mat()
+    {
+        TablePiece Piece(PieceKind kind, string @ref) => new() { Kind = kind, Ref = @ref };
+        Assert.All([Piece(PieceKind.Cog, "1R01"), Piece(PieceKind.Marker, "rogue"), Piece(PieceKind.Template, "move"), Piece(PieceKind.Marker, "objective-p1")],
+            p => Assert.True(IsKeptOn(p.Kind, p.Ref)));
+        Assert.All([Piece(PieceKind.Marker, "polisec"), Piece(PieceKind.Equipment, "E01"), Piece(PieceKind.Terrain, "caisse-1")],
+            p => Assert.False(IsKeptOn(p.Kind, p.Ref)));
+
+        // A base sticking out: brought back against the edge; in a corner, against both.
+        Assert.Equal((15, 200), ClearBase(5, 200, 15, [], mat: Mat));
+        Assert.Equal((15, Mat - 15), ClearBase(-30, Mat + 30, 15, [], mat: Mat));
+        Assert.Equal((100, 200), ClearBase(100, 200, 15, [], mat: Mat));                 // on it: where it is
+        // Between the edge and an objective: touching, clear of both.
+        var wedged = ClearBase(10, 205, 15, [new Disc(40, 200, 15)], mat: Mat);
+        Assert.True(wedged.X >= 15 - Tolerance);
+        Assert.True(Distance(wedged, (40, 200)) >= 30 - Tolerance);
+        // A template: its ends within the edges, unturned.
+        Assert.Equal((76.2, 200), ClearCapsule(10, 200, 90, 152.4, 25.4, [], Mat));
+        Assert.Equal((12.7, 76.2), ClearCapsule(0, 0, 0, 152.4, 25.4, [], Mat));
+        // An objective: onto the mat.
+        Assert.Equal((Mat - 15, 15), OnMat(Mat + 3, 5, 15, Mat));
     }
 
     // ---- Terrain ----

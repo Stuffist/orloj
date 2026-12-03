@@ -102,8 +102,8 @@ public static class AgendaSetups
         (TableManifest.BoardSize / 2 + e.X * TableManifest.MmPerInch, TableManifest.BoardSize / 2 + e.Y * TableManifest.MmPerInch);
 
     /// <summary>
-    /// Puts the agenda's elements on the table (variant: one of the agenda's; ordinary pieces, movable and
-    /// lockable). Placing again adds them again.
+    /// Puts the agenda's elements on the table (variant: one of the agenda's; the objective markers locked,
+    /// the padlock frees them; the rest movable). Placing again adds them again.
     /// </summary>
     public static Problem? Place(OnlineGame g, int seat, string? variantId, TableManifest? manifest, DateTimeOffset now)
     {
@@ -119,7 +119,7 @@ public static class AgendaSetups
         return null;
     }
 
-    /// <summary>Elements put on the table as they are (checked by the caller; the solo mode's own setups).</summary>
+    /// <summary>Elements put on the table as they are, the objective markers locked (checked by the caller; the solo mode's own setups).</summary>
     public static void Put(OnlineGame g, IEnumerable<AgendaElement> elements)
     {
         var table = g.Table ??= TableRules.Create(g);
@@ -132,6 +132,7 @@ public static class AgendaSetups
             {
                 Id = table.NextId++, Kind = e.Piece, Ref = e.Ref, X = Math.Round(x, 1), Y = Math.Round(y, 1),
                 Label = e.Piece == PieceKind.Marker ? e.Kind : null, Number = e.Number, Claims = SeatOf(e.Owner) is { } s ? [s] : [],
+                Locked = TableGeometry.IsObjective(e.Piece, e.Ref),
             });
         }
     }

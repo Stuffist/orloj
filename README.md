@@ -756,7 +756,7 @@ connection.
     portrait and his activation card), and its
     elements put down on the mat (none for Visites, Sabotage, Cartographe) at the positions of the Recueil des agendas (`Online/AgendaSetups.cs`, inches
     from the centre; a choice where the agenda leaves one: which median, which diagonal…), as
-    ordinary pieces (movable, lockable) with their name and number (doors, accumulators), the
+    ordinary pieces with their name and number (the objective markers locked: the padlock frees them) (doors, accumulators), the
     batteries in their player's color, the zones de Fiel under the secrets of « Seuls dans le noir ».
     **La Gargoule is not offered online** (`OnlineRules.OnlineAgendas`: its 7 activation cards
     replacing the ministries are not played).
@@ -834,8 +834,10 @@ connection.
     wedged between them (or in a recess of a terrain piece), else the closest free place around; a
     template pushed out of each objective (it may touch miniatures: its magnet). While dragging it
     slides around them (`js/table.js`; the same geometry in `TableGeometry` for the rest). Equipment
-    tokens, other markers, terrain itself and templates over terrain stay free; the server does not
-    check it (free play).
+    tokens, other markers, terrain itself and templates over terrain stay free. **The mat's edges**
+    stop miniatures, templates and objectives the same way: kept whole on the mat (brought back against
+    the edge, or touching it and an obstacle); the rest may stick out into the margin. The server does
+    not check it (free play).
   - **Keyboard** (outside the text fields), on the selected piece: arrows move it by 0.1″ (Shift:
     1″; sent once the keys stop for a moment), Ctrl+arrows turn terrain and templates by 5° (Shift:
     15°), 1 to 9 toggle its ranges (0 removes them), Ctrl+C then Ctrl+V paste a copy half an inch

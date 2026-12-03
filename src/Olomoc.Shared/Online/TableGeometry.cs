@@ -4,7 +4,8 @@ namespace Olomoc.Online;
 /// Pieces that may not overlap on the table, as on a real one: nothing (a miniature, a movement
 /// template) goes over an objective, and miniatures (cogs, hostiles) neither over one another, nor
 /// over a template, nor through terrain (its outline as drawn, the zones excepted); put down over
-/// one, a piece is pushed out to touch it. The table's rules leave the players free
+/// one, a piece is pushed out to touch it. These and the objectives stay whole on the mat, its edges
+/// stopping them the same way. The table's rules leave the players free
 /// (<see cref="TableRules"/>): this only guides where a piece lands, in the browser (js/table.js does
 /// the same while dragging, with the same geometry). Millimetres, rotation in degrees clockwise (0: a
 /// template lengthwise, pointing up).
@@ -29,6 +30,13 @@ public static class TableGeometry
 
     /// <summary>The pieces kept off others: miniatures, movement templates.</summary>
     public static bool IsBlocked(PieceKind kind, string @ref) => kind == PieceKind.Template || IsMiniature(kind, @ref);
+
+    /// <summary>The pieces kept whole on the mat, its edges stopping them: miniatures, movement templates, objectives.</summary>
+    public static bool IsKeptOn(PieceKind kind, string @ref) => IsBlocked(kind, @ref) || IsObjective(kind, @ref);
+
+    /// <summary>A disc (radius r) at (x, y), moved onto the mat (size × size) where it sticks out.</summary>
+    public static (double X, double Y) OnMat(double x, double y, double r, double size) =>
+        (Math.Clamp(x, r, Math.Max(r, size - r)), Math.Clamp(y, r, Math.Max(r, size - r)));
 
     /// <summary>
     /// Whether a piece (kind, ref) may not overlap another: an objective stops a miniature and a
@@ -61,10 +69,11 @@ public static class TableGeometry
     /// capsules, terrain: outlines), the closest place where it touches them without overlapping any:
     /// pushed out from the closest point of an obstacle (dropped right on a disc's centre: pushed up),
     /// or, wedged between two (or in a recess of a terrain piece), touching both. Where none of those
-    /// is free, the closest free place around.
+    /// is free, the closest free place around. With the mat's size: kept whole on it, its edges stopping it
+    /// as the obstacles do.
     /// </summary>
     public static (double X, double Y) ClearBase(double x, double y, double r, IEnumerable<Disc> obstacles,
-        IEnumerable<Capsule>? templates = null, IEnumerable<IReadOnlyList<(double X, double Y)>>? outlines = null)
+        IEnumerable<Capsule>? templates = null, IEnumerable<IReadOnlyList<(double X, double Y)>>? outlines = null, double? mat = null)
     {
         var groups = obstacles.Select(o => new Group([new Shape(o.X, o.Y, o.X, o.Y, o.R + r)], null))
             .Concat((templates ?? []).Select(t => new Group([Shape.Of(t, r)], null)))
@@ -72,7 +81,8 @@ public static class TableGeometry
             .Concat((outlines ?? []).Where(p => p.Count >= 3)
                 .Select(p => new Group(p.Select((a, i) => new Shape(a.X, a.Y, p[(i + 1) % p.Count].X, p[(i + 1) % p.Count].Y, r)).ToList(), p)))
             .ToList();
-        bool Free((double X, double Y) p) => groups.All(g => g.Free(p.X, p.Y));
+        bool Free((double X, double Y) p) => groups.All(g => g.Free(p.X, p.Y))
+            && (mat is not { } m || p.X >= r - Tolerance && p.Y >= r - Tolerance && p.X <= m - r + Tolerance && p.Y <= m - r + Tolerance);
         if (Free((x, y))) return (x, y);
         // The places touching one obstacle (the closest), or two (where their outlines, widened by r,
         // cross): among the obstacles near the base only.
@@ -83,6 +93,16 @@ public static class TableGeometry
                 foreach (var a in near[i].Outline())
                     foreach (var b in near[j].Outline())
                         candidates.AddRange(Crossings(a, b));
+        if (mat is { } size)
+        {
+            // Off the mat: brought back onto it; against an edge and an obstacle: touching both.
+            candidates.Add(OnMat(x, y, r, size));
+            Edge[] edges = [new(r, r, size - r, r, 0), new(size - r, r, size - r, size - r, 0), new(r, size - r, size - r, size - r, 0), new(r, r, r, size - r, 0)];
+            foreach (var s in near)
+                foreach (var a in s.Outline())
+                    foreach (var edge in edges)
+                        candidates.AddRange(Crossings(a, edge));
+        }
         if (candidates.Where(Free).OrderBy(p => Dist(p.X - x, p.Y - y)).Cast<(double X, double Y)?>().FirstOrDefault() is { } best) return best;
         // Hemmed in: the closest free place on rings around it (a millimetre apart).
         for (var ring = 1.0; ring <= SearchRadius; ring += 1)
@@ -235,9 +255,9 @@ public static class TableGeometry
 
     /// <summary>
     /// A movement template (a capsule of length × width, turned by rotation) at (x, y): where it is,
-    /// or, over obstacles, moved without turning so that it touches them.
+    /// or, over obstacles, moved without turning so that it touches them; with the mat's size, kept whole on it.
     /// </summary>
-    public static (double X, double Y) ClearCapsule(double x, double y, int rotation, double length, double width, IEnumerable<Disc> obstacles)
+    public static (double X, double Y) ClearCapsule(double x, double y, int rotation, double length, double width, IEnumerable<Disc> obstacles, double? mat = null)
     {
         var list = obstacles.ToList();
         var half = Math.Max(0, (length - width) / 2);
@@ -262,6 +282,14 @@ public static class TableGeometry
                 var (ux, uy) = d > 1e-6 ? (dx / d, dy / d) : l2 > 0 ? (-vy / Math.Sqrt(l2), vx / Math.Sqrt(l2)) : (0.0, 1.0);
                 (x, y) = (x + ux * gap, y + uy * gap);
                 moved = true;
+            }
+            if (mat is { } size)
+            {
+                // Its ends' circles within the edges.
+                var (rx, ry) = (Math.Abs(ax) + radius, Math.Abs(ay) + radius);
+                var (kx, ky) = (Math.Clamp(x, rx, Math.Max(rx, size - rx)), Math.Clamp(y, ry, Math.Max(ry, size - ry)));
+                if (Math.Abs(kx - x) > Tolerance / 2 || Math.Abs(ky - y) > Tolerance / 2) moved = true;
+                (x, y) = (kx, ky);
             }
             if (!moved) break;
         }

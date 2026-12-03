@@ -72,6 +72,7 @@ public class OnlineAgendaTests
         Assert.Equal((centre, centre), (doors[0].X, doors[0].Y));
         Assert.True(doors[1].X > centre && doors[1].Y < centre);        // 3: up and to the right
         Assert.All(doors, p => Assert.Equal((PieceKind.Marker, "objective"), (p.Kind, p.Ref)));
+        Assert.All(doors, p => Assert.True(p.Locked));                  // the objectives locked (the padlock frees them)
         Assert.Contains(g.Log, e => e.Key == "agendaPlaced");
 
         // Batteries: player 1's (Bo, seat 1) and player 2's colors.
@@ -82,6 +83,7 @@ public class OnlineAgendaTests
         var dark = await SetUp("ALONE_IN_THE_DARK", "drawing");
         Assert.Equal(4, dark.Table!.Pieces.Count(p => p.Kind == PieceKind.Terrain));
         Assert.Equal(4, dark.Table.Pieces.Count(p => p.Label == "secret"));
+        Assert.All(dark.Table.Pieces, p => Assert.Equal(p.Kind == PieceKind.Marker, p.Locked));   // the zones movable
 
         // An agenda with nothing on the mat: only the cards.
         var visits = await SetUp("VISITS", null);

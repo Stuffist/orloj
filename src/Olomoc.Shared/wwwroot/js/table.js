@@ -9,8 +9,8 @@
 //   shown while dragging;
 // - a miniature's base or a template ([data-blocked]) never goes over an objective, nor a miniature
 //   over another ([data-obstacle]), a template ([data-capsule]) or solid terrain ([data-outline]):
-//   it slides around them, touching them (the same geometry as TableGeometry, for the other ways to
-//   put down);
+//   it slides around them, touching them; these and the objectives ([data-kept]) stay whole on the
+//   mat, its edges stopping them (the same geometry as TableGeometry, for the other ways to put down);
 // - press on the board: Clicked(x, y) (placing a piece, deselecting); with the ruler, the distance
 //   from the press to the pointer is drawn until the next press;
 // - drag on the board (no ruler): pan; Ctrl+wheel (a touchpad's pinch too) or zoom(): zoom; the wheel
@@ -312,16 +312,24 @@ window.olomocTable = {
     // obstacles, moved without turning to touch them: objectives ([data-obstacle=objective]) for both,
     // other miniatures ([data-obstacle=miniature]: cogs, hostiles) for a miniature. A base: the closest
     // place touching one (pushed out from its centre; right on it: up) or two (wedged between them),
-    // overlapping none; a template: pushed out of each in turn. As TableGeometry.ClearBase / ClearCapsule.
+    // overlapping none; a template: pushed out of each in turn. Kept whole on the mat ([data-kept]: these
+    // and the objectives), its edges stopping them as the obstacles do. As TableGeometry.ClearBase /
+    // ClearCapsule / OnMat.
     _clear(t, self, x, y, rotate) {
-        const T = window.olomocTable, tolerance = 0.1;
-        if (!self.hasAttribute("data-blocked")) return [x, y];
+        const T = window.olomocTable, tolerance = 0.1, size = t.size, kept = self.hasAttribute("data-kept");
+        const onMat = (v, r) => Math.min(Math.max(r, size - r), Math.max(r, v));
+        if (!self.hasAttribute("data-blocked")) {
+            if (!kept) return [x, y];
+            const r = +self.getAttribute("data-radius");      // an objective
+            return [onMat(x, r), onMat(y, r)];
+        }
         // The other pieces do not move during a gesture: read once (t.obstacles, reset at pointerdown).
         if (!t.obstacles || t.obstacles.self !== self) t.obstacles = T._obstacles(t, self);
         const { obstacles, groups } = t.obstacles;
         if (groups) {
             const r = +self.getAttribute("data-radius");
-            const free = ([px, py]) => groups.every(g => T._free(g, px, py, tolerance));
+            const free = ([px, py]) => groups.every(g => T._free(g, px, py, tolerance))
+                && (!kept || px >= r - tolerance && py >= r - tolerance && px <= size - r + tolerance && py <= size - r + tolerance);
             if (free([x, y])) return [x, y];
             // The places touching one (the closest, on either side), or two (where their outlines
             // cross): among the obstacles near the base only.
@@ -336,6 +344,16 @@ window.olomocTable = {
                     for (const a of T._outline(near[i]))
                         for (const b of T._outline(near[j]))
                             candidates.push(...T._cross(a, b));
+            if (kept) {
+                // Off the mat: brought back onto it; against an edge and an obstacle: touching both.
+                candidates.push([onMat(x, r), onMat(y, r)]);
+                const low = r, high = size - r;
+                const edges = [{ x1: low, y1: low, x2: high, y2: low }, { x1: high, y1: low, x2: high, y2: high },
+                    { x1: low, y1: high, x2: high, y2: high }, { x1: low, y1: low, x2: low, y2: high }];
+                for (const s of near)
+                    for (const a of T._outline(s))
+                        for (const edge of edges) candidates.push(...T._cross(a, edge));
+            }
             const best = candidates.filter(free).sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y))[0];
             if (best) return best;
             // Hemmed in: the closest free place on rings around it (a millimetre apart).
@@ -358,6 +376,14 @@ window.olomocTable = {
                 const [ux, uy] = d > 1e-6 ? [(o.x - q.x) / d, (o.y - q.y) / d] : l > 1e-6 ? [-vy / l, vx / l] : [0, 1];
                 x += ux * gap; y += uy * gap;
                 moved = true;
+            }
+            if (kept) {
+                // Its ends' circles within the edges.
+                const c = T._capsule(self, x, y, rotate);
+                const rx = Math.abs(c.ax - x) + c.R, ry = Math.abs(c.ay - y) + c.R;
+                const kx = onMat(x, rx), ky = onMat(y, ry);
+                if (Math.abs(kx - x) > tolerance / 2 || Math.abs(ky - y) > tolerance / 2) moved = true;
+                x = kx; y = ky;
             }
             if (!moved) break;
         }
