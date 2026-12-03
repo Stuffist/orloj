@@ -1157,7 +1157,7 @@
   "pairings.problem.zoneGameFromTournament": "Cette partie vient d’un événement : modifiez-la depuis l’administration de l’événement.",
   "online.table.title": "Table",
   "online.table.board": "Tapis",
-  "online.table.board.mez": "Bloc (Mez)",
+  "online.table.board.mez": "Mez",
   "online.table.board.karst": "Karst",
   "online.table.ruler": "Mesurer",
   "online.table.ruler.title": "Mesurer une distance : glissez d’un point (ou d’une figurine) à un autre",

@@ -3,13 +3,13 @@
   "source": "Occicat Games, Vassal module 1.9",
   "boards": [
     {
-      "id": "mez",
-      "image": "img/table/boards/mez.png",
+      "id": "karst",
+      "image": "img/table/boards/karst.png",
       "size": 406.4
     },
     {
-      "id": "karst",
-      "image": "img/table/boards/karst.png",
+      "id": "mez",
+      "image": "img/table/boards/mez.png",
       "size": 406.4
     }
   ],

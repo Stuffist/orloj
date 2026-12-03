@@ -1157,7 +1157,7 @@
   "pairings.problem.zoneGameFromTournament": "This game comes from an event: change it from the event's administration.",
   "online.table.title": "Table",
   "online.table.board": "Mat",
-  "online.table.board.mez": "Block (Mez)",
+  "online.table.board.mez": "Mez",
   "online.table.board.karst": "Karst",
   "online.table.ruler": "Measure",
   "online.table.ruler.title": "Measure a distance: drag from a point (or a miniature) to another",

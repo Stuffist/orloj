@@ -86,7 +86,7 @@ public class OnlineTableTests
         var piece = Cog(g, d, 0, "2R08", x: 50, y: 50);
         Ok(Do(g, 0, new(OnlineCommandType.MovePiece, PieceId: piece.Id, X: 100, Y: 100, Rotation: 90), d));
         Ok(Do(g, 1, new(OnlineCommandType.AddPiece, "objective", Piece: PieceKind.Marker, X: 200, Y: 200), d));
-        Ok(Do(g, 0, new(OnlineCommandType.SetBoard, "karst"), d));
+        Ok(Do(g, 0, new(OnlineCommandType.SetBoard, "mez"), d));
         Assert.True(OnlineRules.View(g, 0, new HashSet<int>()).Mine!.CanUndo);
 
         // The latest first: the mat, then the move (place and rotation), then the cog put down.
@@ -129,7 +129,7 @@ public class OnlineTableTests
         Assert.Equal("onlineNothingToUndo", Key(Do(g, 1, new(OnlineCommandType.Undo), d)));
 
         // Emptied at the end of the cycle.
-        Ok(Do(g, 0, new(OnlineCommandType.SetBoard, "karst"), d));
+        Ok(Do(g, 0, new(OnlineCommandType.SetBoard, "mez"), d));
         Ok(Do(g, 0, new(OnlineCommandType.SetEndCycle, Flag: true), d));
         Ok(Do(g, 1, new(OnlineCommandType.SetEndCycle, Flag: true), d));
         Assert.Empty(g.Seats[0].History);
@@ -162,8 +162,8 @@ public class OnlineTableTests
         Assert.Equal(1, g.Table.Pieces.Last().Seat);
 
         // Board: one of the manifest's.
-        Ok(Do(g, 1, new(OnlineCommandType.SetBoard, "karst"), d));
-        Assert.Equal("karst", g.Table.Board);
+        Ok(Do(g, 1, new(OnlineCommandType.SetBoard, "mez"), d));
+        Assert.Equal("mez", g.Table.Board);
         Assert.Equal("onlineTablePiece", Key(Do(g, 1, new(OnlineCommandType.SetBoard, "moon"), d)));
     }
 

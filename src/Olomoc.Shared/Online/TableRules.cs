@@ -10,7 +10,7 @@ namespace Olomoc.Online;
 /// </summary>
 public static class TableRules
 {
-    public const string DefaultBoard = "mez";
+    public const string DefaultBoard = "karst";
     public const int MaxPieces = 80;
     /// <summary>A piece may stick out of the board by this much (mm), not more.</summary>
     public const double Margin = 30;

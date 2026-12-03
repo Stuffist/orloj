@@ -46,9 +46,9 @@ var slots = build.Descendants().Where(e => e.Name.LocalName == "VASSAL.build.wid
 if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
 var copied = new Dictionary<string, string>();          // content hash => published path (same image once)
 
-// ---- Boards: the two mats of the "Tapis" piece, the Block (Mez) and the Karst (the module's others left out) ----
+// ---- Boards: the two mats of the "Tapis" piece, the Karst (the default) and the Mez (the module's others left out) ----
 var boards = new List<TableBoard>();
-foreach (var (id, image) in new[] { ("mez", "Tapis-Bloc.png"), ("karst", "Tapis-Karst.png") })
+foreach (var (id, image) in new[] { ("karst", "Tapis-Karst.png"), ("mez", "Tapis-Bloc.png") })
 {
     if (Copy(image, "boards", id) is not { } path) continue;
     var (w, _) = Size(image);
