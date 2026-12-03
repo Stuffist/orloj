@@ -759,10 +759,13 @@ connection.
     from the centre; a choice where the agenda leaves one: which median, which diagonal…), as
     ordinary pieces with their name and number (the objective markers locked: the padlock frees them) (doors, accumulators), the
     batteries in their player's color, the zones de Fiel under the secrets of « Seuls dans le noir ».
-    With it, a **ready-made table** (« Décors », `Online/TableLayouts.cs`, 13 layouts): its terrain
-    replaces the terrain on the table (the agenda's zones kept; undone with the rest). Only the layouts
-    keeping the setup's rules with the agenda's elements (of the variant chosen) are offered, checked
-    on the pieces' outlines, in the browser and again on the server: terrain 2″ from the edges and
+    **Ready-made tables** (« Décors préfaits… », beside the mat's choice in the table's header,
+    `Online/TableLayouts.cs`, 13 layouts; a table action of either player, `SetLayout`, undone as the
+    others): at the setup, once the agenda is chosen and until the first phase is revealed (online
+    and solo), its terrain replaces the table's (the zones kept: the agenda's; the cogs already on the
+    mat, the solo System's, moved off it, as close as possible). Only the layouts keeping the setup's
+    rules with the markers on the table (and, before « Placer + distribuer », with each variant of the
+    agenda) are offered, checked on the pieces' outlines, in the browser and again on the server: terrain 2″ from the edges and
     from any other terrain or marker, or touching them (rulebook p.31), a zone excepted (p.13), room
     left for the Quantar batteries (moved later); « Sabotage »: 1 objective piece touching the centre and
     2 within 4″ of it, locked and named « Décor objectif » (another agenda: plain terrain). The mats'
@@ -770,7 +773,7 @@ connection.
     them (every agenda but Sabotage), the others fit one diagonal, one half, the agendas with nothing
     on the mat, or Sabotage (4 at least for each variant, 2 for Sabotage). Pieces against the edges and
     in the corners; not symmetric (P2 chooses their edge). The answers are kept (the geometry is slow
-    in the browser). Solo: the same choice, the variant drawn among those the layout fits.
+    in the browser).
     **La Gargoule is not offered online** (`OnlineRules.OnlineAgendas`: its 7 activation cards
     replacing the ministries are not played).
   - **Decks** (`Online/DeckRules.cs`, `Online/CardDecks.cs`: the cards as printed, rank, planning

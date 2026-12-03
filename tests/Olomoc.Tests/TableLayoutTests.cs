@@ -24,7 +24,7 @@ public class TableLayoutTests
             if (setup is not { Variants.Count: > 0 }) yield return (agenda, agenda, []);
             else foreach (var v in setup.Variants) yield return ($"{agenda}/{v.Id}", agenda, v.Elements);
         }
-        yield return ("solo QUANTAR_BATTERIES", SoloRules.QuantarBatteries, [SoloRules.SystemBattery]);
+        yield return ("solo QUANTAR_BATTERIES", SoloRules.QuantarBatteries, [new AgendaElement("battery", 0, -6, Owner: 1)]);
     }
 
     [Fact]
@@ -125,96 +125,127 @@ public class TableLayoutTests
         Assert.False(TableLayouts.Fits(new("t", [new("caisse-1", side - 1, 0)]), null, [], M));
     }
 
-    // « Placer + distribuer » by P1 (Bo) with a ready-made table, the decks chosen.
-    private static async Task<(AppData D, OnlineGame G)> Decks(string agenda)
+    // Bo is P1, the agenda chosen, the decks chosen; set up (« Placer + distribuer ») if a variant is given.
+    private static async Task<(AppData D, OnlineGame G)> Game(string agenda, string? variant = null, bool setUp = false)
     {
         var (d, g) = await InCycle(agenda);
         Ok(Do(g, 1, new(OnlineCommandType.SetDecks, Decks: ["ROGUE", "DISINFORMATION"]), d));
+        if (setUp) Ok(Do(g, 1, new(OnlineCommandType.SetUp, variant), d));
         return (d, g);
     }
 
-    [Fact]
-    public async Task Placer_puts_the_layouts_terrain_instead_of_the_tables_and_undoes_it()
-    {
-        var (d, g) = await Decks("PROSPECTION");
-        // Terrain put by hand before: replaced.
-        Ok(Do(g, 0, new(OnlineCommandType.AddPiece, "antenne", Piece: PieceKind.Terrain, X: 100, Y: 100), d));
-        Ok(Do(g, 1, new(OnlineCommandType.AddPiece, "objective", Piece: PieceKind.Marker, X: 30, Y: 30), d));
-        var before = g.Table!.Pieces.Select(p => (p.Id, p.Ref)).ToList();
+    private static IReadOnlyList<string> Offered(OnlineGame g) =>
+        TableLayouts.Offered(g.Agenda!.Id, DeckRules.Started(g), g.Table!, M).Select(l => l.Id).ToList();
 
-        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "refinery"), d));
+    [Fact]
+    public async Task A_ready_made_table_replaces_the_tables_terrain_from_the_table_and_is_undone()
+    {
+        var (d, g) = await Game("PROSPECTION", "h-rise", setUp: true);
+        // Terrain put by hand before: replaced; the agenda's secrets: kept clear of.
+        Ok(Do(g, 0, new(OnlineCommandType.AddPiece, "antenne", Piece: PieceKind.Terrain, X: 100, Y: 100), d));
+        var before = g.Table!.Pieces.Select(p => (p.Id, p.Ref)).ToList();
+        Assert.Equal(["esplanade", "passage", "refinery", "tanks"], Offered(g));
+
+        Ok(Do(g, 0, new(OnlineCommandType.SetLayout, "refinery"), d));        // either player: the table is shared
         var layout = TableLayouts.Of("refinery")!;
         var terrain = g.Table.Pieces.Where(p => p.Kind == PieceKind.Terrain).ToList();
         Assert.Equal(layout.Pieces.Select(p => p.Ref).Order(), terrain.Select(p => p.Ref).Order());
-        Assert.DoesNotContain(terrain, p => p.Ref == "antenne");
-        Assert.Contains(g.Table.Pieces, p => p.Ref == "objective" && p.Label is null);            // the marker kept
         Assert.Equal(5, g.Table.Pieces.Count(p => p.Label == "secret"));
         Assert.All(terrain, p => Assert.False(p.Locked));
         Assert.Contains(g.Log, e => e.Key == "layoutPlaced" && e.Args!.SequenceEqual(["refinery"]));
 
-        // Undone: the terrain as it was, the agenda's elements off the mat.
-        Ok(Do(g, 1, new(OnlineCommandType.Undo), d));
+        // Undone: the terrain as it was, in its place.
+        Ok(Do(g, 0, new(OnlineCommandType.Undo), d));
         Assert.Equal(before, g.Table.Pieces.Select(p => (p.Id, p.Ref)));
-        Assert.False(DeckRules.Started(g));
+        Assert.True(DeckRules.Started(g));
     }
 
     [Fact]
-    public async Task Placer_keeps_the_agendas_zones_and_locks_Sabotages_objective_terrain()
+    public async Task Before_the_agendas_elements_are_placed_only_the_tables_fitting_every_variant()
     {
-        var (d, g) = await Decks("ALONE_IN_THE_DARK");
-        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "drawing", Layout: "pumps"), d));
+        var (d, g) = await Game("PROSPECTION");
+        Assert.Equal(["esplanade", "passage"], Offered(g));
+        Assert.Equal("onlineLayoutRule", Key(Do(g, 1, new(OnlineCommandType.SetLayout, "refinery"), d)));
+        Ok(Do(g, 1, new(OnlineCommandType.SetLayout, "passage"), d));
+        // Then « Placer + distribuer », whichever the variant: the secrets clear of the terrain.
+        Ok(Do(g, 1, new(OnlineCommandType.SetUp, "h-fall"), d));
+        Assert.Contains("passage", Offered(g));
+
+        // No agenda yet: none.
+        var (d2, early) = await Started();
+        Ok(Do(early, 0, new(OnlineCommandType.RollInitiative), d2));
+        Assert.Equal("onlineAgendaNone", Key(Do(early, 0, new(OnlineCommandType.SetLayout, "esplanade"), d2)));
+    }
+
+    [Fact]
+    public async Task Zones_kept_Sabotages_objective_terrain_locked_and_none_once_the_game_started()
+    {
+        var (d, g) = await Game("ALONE_IN_THE_DARK", "drawing", setUp: true);
+        Ok(Do(g, 1, new(OnlineCommandType.SetLayout, "pumps"), d));
         Assert.Equal(4, g.Table!.Pieces.Count(p => p.Ref.StartsWith("zone-de-fiel")));
         Assert.Equal(TableLayouts.Of("pumps")!.Pieces.Count + 4, g.Table.Pieces.Count(p => p.Kind == PieceKind.Terrain));
+        // Another one: the first one's terrain replaced, the zones still there.
+        Ok(Do(g, 1, new(OnlineCommandType.SetLayout, "esplanade"), d));
+        Assert.Equal(TableLayouts.Of("esplanade")!.Pieces.Count + 4, g.Table.Pieces.Count(p => p.Kind == PieceKind.Terrain));
 
-        var (d2, sabotage) = await Decks("SABOTAGE");
-        Ok(Do(sabotage, 1, new(OnlineCommandType.SetUp, null, Layout: "relay"), d2));
+        var (d2, sabotage) = await Game("SABOTAGE");
+        Assert.Equal(["plant", "relay"], Offered(sabotage));
+        Ok(Do(sabotage, 1, new(OnlineCommandType.SetLayout, "relay"), d2));
         var objectives = sabotage.Table!.Pieces.Where(p => p.Label == TableLayouts.ObjectiveLabel).ToList();
         Assert.Equal(3, objectives.Count);
         Assert.All(objectives, p => Assert.True(p.Locked));
-        Assert.Contains(objectives, p => p.Ref == "caisse-4");
+        Assert.Equal("onlineLayoutRule", Key(Do(sabotage, 1, new(OnlineCommandType.SetLayout, "esplanade"), d2)));
 
         // The same layout for another agenda: plain terrain.
-        var (d3, visits) = await Decks("VISITS");
-        Ok(Do(visits, 1, new(OnlineCommandType.SetUp, null, Layout: "relay"), d3));
+        var (d3, visits) = await Game("VISITS");
+        Ok(Do(visits, 1, new(OnlineCommandType.SetLayout, "relay"), d3));
         Assert.All(visits.Table!.Pieces, p => Assert.Equal((null, false), (p.Label, p.Locked)));
+
+        // Once a phase is revealed: too late (and unknown tables refused).
+        Assert.Equal("onlineLayout", Key(Do(visits, 1, new(OnlineCommandType.SetLayout, "nowhere"), d3)));
+        visits.Planning = new OnlinePlanning { Revealed = 1 };
+        Assert.Equal("onlineLayoutLate", Key(Do(visits, 1, new(OnlineCommandType.SetLayout, "depot"), d3)));
+        Assert.False(TableLayouts.InSetup("VISITS", 1, 1));
+        Assert.False(TableLayouts.InSetup("VISITS", 2, 0));
     }
 
     [Fact]
-    public async Task Placer_refuses_a_layout_breaking_the_rules_and_changes_nothing()
-    {
-        var (d, g) = await Decks("PROSPECTION");
-        Assert.Equal("onlineLayout", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "nowhere"), d)));
-        // The rising diagonal's layout over the falling diagonal's secrets.
-        Assert.Equal("onlineLayoutRule", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-fall", Layout: "refinery"), d)));
-        Assert.Equal("onlineLayoutRule", Key(Do(g, 1, new(OnlineCommandType.SetUp, "h-rise", Layout: "plant"), d)));
-        Assert.Equal("onlineAgendaVariant", Key(Do(g, 1, new(OnlineCommandType.SetUp, "moon", Layout: "esplanade"), d)));
-        Assert.Empty(g.Table!.Pieces);
-        Assert.False(DeckRules.Started(g));
-
-        var (d2, sabotage) = await Decks("SABOTAGE");
-        Assert.Equal("onlineLayoutRule", Key(Do(sabotage, 1, new(OnlineCommandType.SetUp, null, Layout: "esplanade"), d2)));
-    }
-
-    [Fact]
-    public async Task Solo_sets_up_a_ready_made_table_drawing_a_variant_it_fits()
+    public async Task Solo_offers_the_tables_clear_of_the_Systems_cogs_and_puts_one_down()
     {
         var (d, _, cabal) = await Cabals();
-        foreach (var seed in new[] { 1, 2, 3, 4 })
-        {
-            var (g, problems) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, Layout: "foundry"),
-                d.Catalog, Manifest.Value, new Random(seed), Now);
-            Assert.Empty(problems);
-            Assert.Equal(TableLayouts.Of("foundry")!.Pieces.Count, g!.Table!.Pieces.Count(p => p.Kind == PieceKind.Terrain));
-            Assert.Contains(g.Log, e => e.Key == "agendaPlaced" && e.Args![1] == "h-fall");
-        }
-        // Offered for the solo agendas, those of its variant.
-        Assert.Contains(SoloRules.Layouts("PROSPECTION", null, M), l => l.Id == "tanks");
-        Assert.DoesNotContain(SoloRules.Layouts("PROSPECTION", "h-fall", M), l => l.Id == "tanks");
-        Assert.All(SoloRules.Agendas, a => Assert.NotEmpty(SoloRules.Layouts(a, null, M)));
-
-        var (none, refused) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, "h-rise", Layout: "foundry"),
+        var (g, problems) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "PROSPECTION", Hostility.Amateur, "h-fall"),
             d.Catalog, Manifest.Value, new Random(1), Now);
-        Assert.Null(none);
-        Assert.Equal("onlineLayoutRule", Assert.Single(refused).Key);
+        Assert.Empty(problems);
+        // The System's cogs, deployed with the game: not in the way (the terrain comes before them).
+        var on = TableLayouts.OnTable(g!.Table!);
+        Assert.Equal(5, on.Count);
+        Assert.DoesNotContain(on, e => SoloRules.SystemCogs.Contains(e.Ref));
+        var offered = TableLayouts.Offered("PROSPECTION", true, g.Table!, M);
+        Assert.NotEmpty(offered);
+        Assert.All(offered, l => Assert.Empty(TableLayouts.Problems(l, "PROSPECTION", on, M)));
+        Assert.Equal(["esplanade", "passage", "antenna", "foundry"], offered.Select(l => l.Id));        // not the other diagonal's
+
+        var placed = SoloRules.Apply(g, new(OnlineCommandType.SetLayout, "antenna"), d.Catalog, Manifest.Value, new Random(1), Now);
+        Assert.True(placed.Ok, string.Join(", ", placed.Problems.Select(p => p.Key)));
+        Assert.Equal(TableLayouts.Of("antenna")!.Pieces.Count, g.Table!.Pieces.Count(p => p.Kind == PieceKind.Terrain));
+
+        // Visites, « Relais »: a tank over the System's cog on the left point, moved off it, as close as possible.
+        (g, problems) = SoloRules.Create(new SoloOptions("Ana", "S", cabal, "VISITS", Hostility.Amateur), d.Catalog, Manifest.Value, new Random(1), Now);
+        Assert.Empty(problems);
+        var cogs = g!.Table!.Pieces.Where(p => p.Kind == PieceKind.Cog).Select(p => (p.Id, p.X, p.Y)).ToList();
+        var result = SoloRules.Apply(g, new(OnlineCommandType.SetLayout, "relay"), d.Catalog, Manifest.Value, new Random(1), Now);
+        Assert.True(result.Ok, string.Join(", ", result.Problems.Select(p => p.Key)));
+        var terrain = g.Table.Pieces.Where(p => p.Kind == PieceKind.Terrain)
+            .Select(p => TableGeometry.Place(M.TerrainOf(p.Ref)!.Outline!, p.X!.Value, p.Y!.Value, p.Rotation)).ToList();
+        foreach (var cog in g.Table.Pieces.Where(p => p.Kind == PieceKind.Cog))
+        {
+            var r = (M.Token(cog.Ref)?.Base ?? TableManifest.DefaultBase) / 2.0;
+            Assert.All(terrain, o => Assert.True(TableLayouts.Distance(o, cog.X!.Value, cog.Y!.Value) >= r - 0.5, cog.Ref));
+        }
+        Assert.NotEqual(cogs, g.Table.Pieces.Where(p => p.Kind == PieceKind.Cog).Select(p => (p.Id, p.X, p.Y)).ToList());
+        // Undone: the cogs back on their points.
+        Assert.True(SoloRules.Apply(g, new(OnlineCommandType.Undo), d.Catalog, Manifest.Value, new Random(1), Now).Ok);
+        Assert.Equal(cogs, g.Table.Pieces.Where(p => p.Kind == PieceKind.Cog).Select(p => (p.Id, p.X, p.Y)).ToList());
+        Assert.Empty(g.Table.Pieces.Where(p => p.Kind == PieceKind.Terrain));
     }
 }

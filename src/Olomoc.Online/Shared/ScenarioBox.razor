@@ -1,12 +1,10 @@
 @inject LocalizationService L
-@inject TableAssets Files
 
 @* The scenario of an online game, in the game's header (next to its code): the Artifact and Ministry
    decks (chosen or drawn by P1; drawn with a scenario drawn), a note on its setup, and « Placer +
    distribuer » (P1, once both decks are chosen): its elements put on the mat (AgendaSetups: positions
    of the Recueil des agendas; a choice where the agenda leaves one), the ministries dealt, the Artefact
-   shuffled. Then the decks no longer change. With it, a ready-made table (TableLayouts): only those
-   keeping the rules of the setup with the agenda's elements; its terrain replaces the table's. *@
+   shuffled. Then the decks no longer change. *@
 
 @if (View.Agenda is { } agenda)
 {
@@ -51,21 +49,8 @@
                         }
                     </select>
                 }
-                var layouts = Layouts(agenda.Id, variant);
-                var layout = layouts.FirstOrDefault(l => l.Id == _layout)?.Id;
-                @if (layouts.Count > 0)
-                {
-                    <select aria-label="@L.Ui("online.offblock.layout")" title="@L.Ui("online.offblock.layout.title")" value="@(layout ?? "")"
-                            @onchange="e => _layout = Empty(e.Value?.ToString())">
-                        <option value="">@L.Ui("online.offblock.layout.none")</option>
-                        @foreach (var l in layouts)
-                        {
-                            <option value="@l.Id">@L.Ui($"online.layout.{l.Id}")</option>
-                        }
-                    </select>
-                }
                 <button class="btn small primary" type="button" title="@L.Ui("online.offblock.setUp.title")"
-                        @onclick="() => Send(new(OnlineCommandType.SetUp, variant?.Id, Layout: layout))">📍 @L.Ui("online.offblock.setUp")</button>
+                        @onclick="() => Send(new(OnlineCommandType.SetUp, variant?.Id))">📍 @L.Ui("online.offblock.setUp")</button>
             }
         </div>
 
@@ -82,13 +67,6 @@
     [Parameter, EditorRequired] public Func<OnlineCommand, Task> Send { get; set; } = default!;
 
     private string? _variant;
-    private string? _layout;
-
-    protected override Task OnInitializedAsync() => Files.EnsureLoadedAsync();
-
-    // The ready-made tables keeping the rules with what « Placer » puts down (none until the manifest is loaded).
-    private IReadOnlyList<TableLayout> Layouts(string agenda, AgendaVariant? variant) =>
-        Files.Loaded ? TableLayouts.Compatible(agenda, variant?.Elements ?? [], Files.Manifest) : [];
 
     // From the initiative to the end of the game, for the players.
     private bool CanAct => View.Me is not null && View.Step is OnlineStep.Initiative or OnlineStep.Agenda or OnlineStep.Cycle;

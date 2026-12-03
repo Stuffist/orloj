@@ -32,6 +32,17 @@ else
                             <option value="@b.Id">@L.Ui($"online.table.board.{b.Id}")</option>
                         }
                     </select>
+                    @* A ready-made table at the setup: its terrain instead of the table's (an action, undone as the others). *@
+                    @if (Layouts(table) is { Count: > 0 } layouts)
+                    {
+                        <select @key="_layoutPick" aria-label="@L.Ui("online.table.layout")" title="@L.Ui("online.table.layout.title")" @onchange="SetLayoutAsync">
+                            <option value="">@L.Ui("online.table.layout")</option>
+                            @foreach (var l in layouts)
+                            {
+                                <option value="@l.Id">@L.Ui($"online.layout.{l.Id}")</option>
+                            }
+                        </select>
+                    }
                 }
                 @* The line of sight of the selected rouage or hostile: a display of one's own, for a spectator too (nothing sent). *@
                 <button class="btn small @(_sight ? "primary" : null)" type="button" aria-pressed="@_sight" title="@L.Ui("online.table.sight.title")"
@@ -1158,6 +1169,22 @@ else
     // ---- Commands ----
 
     private Task SetBoardAsync(ChangeEventArgs e) => Send(new(OnlineCommandType.SetBoard, e.Value?.ToString()));
+
+    // The choice of a ready-made table: back to its prompt once sent (drawn again).
+    private int _layoutPick;
+
+    // The ready-made tables offered (TableLayouts.Offered: keeping the rules with what is on the table),
+    // at the setup only: once the agenda is chosen, until the first phase is revealed.
+    private IReadOnlyList<TableLayout> Layouts(OnlineTable table) =>
+        View.Agenda is { } agenda && TableLayouts.InSetup(agenda.Id, View.Cycle, View.Planning?.Phase ?? 0)
+            ? TableLayouts.Offered(agenda.Id, View.Decks?.Fallen is not null, table, Files.Manifest)
+            : [];
+
+    private async Task SetLayoutAsync(ChangeEventArgs e)
+    {
+        _layoutPick++;
+        if (e.Value?.ToString() is { Length: > 0 } id) await Send(new(OnlineCommandType.SetLayout, id));
+    }
 
     private Task RotateAsync(TablePiece p, int degrees)
     {

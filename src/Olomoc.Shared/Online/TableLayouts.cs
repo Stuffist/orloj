@@ -3,10 +3,11 @@ using Olomoc.Tournaments;
 
 namespace Olomoc.Online;
 
-// Ready-made tables: terrain layouts P1 may pick with « Placer + distribuer » instead of placing the
-// terrain by hand (rulebook p.31, step 3: P1 places all the terrain once the agenda is chosen). A
-// layout is offered for an agenda (and its variant) only where it keeps the rules of the setup, checked
-// here on the pieces' outlines, on the server as in the browser:
+// Ready-made tables: terrain layouts put down from the table (beside its mat) instead of placing the
+// terrain by hand, at the setup (rulebook p.31, step 3: all the terrain once the agenda is chosen). A
+// layout is offered only where it keeps the rules of the setup with what is on the table (and, before
+// « Placer + distribuer », with each variant of the agenda), checked here on the pieces' outlines, on
+// the server as in the browser:
 //  - a piece of terrain at least 2″ from the edges of the Block, and from any other element of the
 //    game (terrain, marker), unless it touches it (p.31: the edge too);
 //  - a zone excepted: terrain may be closer, even over it (p.13);
@@ -170,9 +171,70 @@ public static class TableLayouts
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableManifest,
         System.Collections.Concurrent.ConcurrentDictionary<(string Layout, string? Agenda, string Elements), bool>> Known = new();
 
-    /// <summary>The layout for the agenda's elements: null if it keeps the rules, otherwise the problem.</summary>
-    public static Problem? Check(TableLayout layout, string? agenda, IEnumerable<AgendaElement> elements, TableManifest manifest) =>
-        Problems(layout, agenda, elements, manifest).Count > 0 ? Problem.Of("onlineLayoutRule") : null;
+    /// <summary>
+    /// Whether a ready-made table may be put down: at the setup (p.31: the terrain once the agenda is
+    /// chosen), until the first phase of the game is revealed.
+    /// </summary>
+    public static bool InSetup(string? agenda, int cycle, int revealed) => agenda is not null && cycle == 1 && revealed == 0;
+
+    /// <summary>
+    /// What is on the table that terrain keeps clear of, as agenda elements (inches from the centre):
+    /// the markers (the agenda's…). Not the cogs nor their tokens: deployed after the terrain (the solo
+    /// System's, deployed with the game, are moved off it, see <see cref="Place"/>).
+    /// </summary>
+    public static List<AgendaElement> OnTable(OnlineTable table)
+    {
+        const double half = TableManifest.BoardSize / 2;
+        return table.Pieces.Where(p => p is { OnBoard: true, Kind: PieceKind.Marker })
+            .Select(p => new AgendaElement(p.Label ?? p.Ref, Math.Round((p.X!.Value - half) / TableManifest.MmPerInch, 3),
+                Math.Round((p.Y!.Value - half) / TableManifest.MmPerInch, 3), Ref: p.Ref))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The layouts offered on the table: those keeping the rules with what is on it, and, before
+    /// « Placer + distribuer » puts the agenda's elements down (setUp false), with those of each of its
+    /// variants too (whichever P1 then places).
+    /// </summary>
+    public static IReadOnlyList<TableLayout> Offered(string agenda, bool setUp, OnlineTable table, TableManifest manifest)
+    {
+        var on = OnTable(table);
+        var variants = !setUp && AgendaSetups.Of(agenda) is { Variants.Count: > 0 } setup ? setup.Variants : [];
+        return All.Where(l => Fits(l, agenda, on, manifest) && variants.All(v => Fits(l, agenda, [.. on, .. v.Elements], manifest))).ToList();
+    }
+
+    /// <summary>
+    /// A ready-made table put down (a table action, either player): its terrain instead of the table's
+    /// (the zones kept: the agenda's), at the setup, if offered. Removed: the terrain taken away, to undo.
+    /// </summary>
+    public static Problem? Place(OnlineGame g, OnlineTable table, int seat, string? id, TableManifest? manifest, DateTimeOffset now,
+        List<PieceBefore> removed)
+    {
+        if (manifest is null || Of(id) is not { } layout) return Problem.Of("onlineLayout");
+        if (g.Agenda is not { } agenda) return Problem.Of("onlineAgendaNone");
+        if (!InSetup(agenda.Id, g.Cycle, g.Planning?.Revealed ?? 0)) return Problem.Of("onlineLayoutLate");
+        if (!Offered(agenda.Id, DeckRules.Started(g), table, manifest).Contains(layout)) return Problem.Of("onlineLayoutRule");
+        if (table.Pieces.Count(p => !TableGeometry.IsSolid(p.Kind, p.Ref)) + layout.Pieces.Count > TableRules.MaxPieces)
+            return Problem.Of("onlineTableFull", TableRules.MaxPieces.ToString());
+        removed.AddRange(Clear(table));
+        Put(g, layout, agenda.Id);
+        // The cogs already on the mat (the solo System's): moved off the terrain, as close as possible
+        // (as an element put down where another stands); put back when undone.
+        var outlines = table.Pieces.Where(p => p.OnBoard && TableGeometry.IsSolid(p.Kind, p.Ref))
+            .Select(p => manifest.TerrainOf(p.Ref)?.Outline is { Count: >= 3 } o ? TableGeometry.Place(o, p.X!.Value, p.Y!.Value, p.Rotation) : null)
+            .OfType<IReadOnlyList<(double X, double Y)>>().ToList();
+        for (var i = 0; i < table.Pieces.Count; i++)
+        {
+            if (table.Pieces[i] is not { Kind: PieceKind.Cog, OnBoard: true } cog) continue;
+            var r = (manifest.Token(cog.Ref)?.Base ?? TableManifest.DefaultBase) / 2.0;
+            var (x, y) = TableGeometry.ClearBase(cog.X!.Value, cog.Y!.Value, r, [], outlines: outlines, mat: TableManifest.BoardSize);
+            if (Math.Abs(x - cog.X.Value) < 0.05 && Math.Abs(y - cog.Y.Value) < 0.05) continue;
+            removed.Add(new PieceBefore { Id = cog.Id, Index = i, Piece = cog.Copy() });
+            (cog.X, cog.Y) = (Math.Round(x, 1), Math.Round(y, 1));
+        }
+        OnlineRules.Log(g, seat, now, "layoutPlaced", layout.Id);
+        return null;
+    }
 
     /// <summary>
     /// Every rule the layout breaks with the agenda's elements (empty: none), described (for the tests
@@ -216,7 +278,7 @@ public static class TableLayouts
         foreach (var e in elements.Where(e => e.Piece == PieceKind.Marker))
         {
             var (x, y) = AgendaSetups.OnMat(e);
-            var r = (manifest.Marker(e.Ref)?.Size ?? TableManifest.DefaultBase) / 2;
+            var r = (manifest.Marker(e.Ref)?.Size ?? (double?)manifest.Token(e.Ref)?.Base ?? TableManifest.DefaultBase) / 2;
             foreach (var (p, o, b) in pieces)
             {
                 if (b.Gap(new Box(x, y, x, y)) - r >= Gap) continue;
@@ -243,16 +305,15 @@ public static class TableLayouts
         (TableManifest.BoardSize / 2 + x * TableManifest.MmPerInch, TableManifest.BoardSize / 2 + y * TableManifest.MmPerInch);
 
     /// <summary>
-    /// The terrain on the table before the piece numbered <paramref name="beforeId"/> taken away (zones
-    /// too, locked ones too: the layout replaces it; not the agenda's zones just placed), as it was and
-    /// where, to put it back when undone.
+    /// The terrain on the table taken away (locked pieces too: the layout replaces them; not the zones,
+    /// the agenda's), as it was and where, to put it back when undone.
     /// </summary>
-    public static List<PieceBefore> Clear(OnlineTable table, int beforeId = int.MaxValue)
+    public static List<PieceBefore> Clear(OnlineTable table)
     {
         var removed = new List<PieceBefore>();
         for (var i = table.Pieces.Count - 1; i >= 0; i--)
         {
-            if (table.Pieces[i].Kind != PieceKind.Terrain || table.Pieces[i].Id >= beforeId) continue;
+            if (!TableGeometry.IsSolid(table.Pieces[i].Kind, table.Pieces[i].Ref)) continue;
             removed.Add(new PieceBefore { Id = table.Pieces[i].Id, Index = i, Piece = table.Pieces[i].Copy() });
             table.Pieces.RemoveAt(i);
         }

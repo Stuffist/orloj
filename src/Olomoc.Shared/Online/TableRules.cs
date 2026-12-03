@@ -30,12 +30,14 @@ public static class TableRules
         // What the action may change, as it was: the player can undo it (not the ranges nor the magnet,
         // settings of a piece rather than actions on the Block).
         var undoable = c.Type is OnlineCommandType.SetBoard or OnlineCommandType.AddPiece or OnlineCommandType.MovePiece
-            or OnlineCommandType.RemovePiece or OnlineCommandType.SetLock or OnlineCommandType.SetClaim;
+            or OnlineCommandType.RemovePiece or OnlineCommandType.SetLock or OnlineCommandType.SetClaim or OnlineCommandType.SetLayout;
         var (board, nextId) = (table.Board, table.NextId);
         var index = table.Pieces.FindIndex(p => p.Id == c.PieceId);
         var before = index >= 0 ? table.Pieces[index].Copy() : null;
+        var removed = new List<PieceBefore>();          // a ready-made table: the terrain it replaced
         var problem = c.Type switch
         {
+            OnlineCommandType.SetLayout => TableLayouts.Place(g, table, seat, c.Text, manifest, now, removed),
             OnlineCommandType.SetBoard => SetBoard(g, table, seat, c.Text, manifest, now),
             OnlineCommandType.AddPiece => Add(g, table, seat, c, manifest, now),
             OnlineCommandType.MovePiece => Move(table, seat, c),
@@ -48,7 +50,8 @@ public static class TableRules
         };
         if (problem is null && undoable)
         {
-            var step = new TableUndo { Board = table.Board != board ? board : null };
+            // Undone backwards: the added pieces taken away first, then the removed ones put back.
+            var step = new TableUndo { Board = table.Board != board ? board : null, Pieces = removed };
             if (before is not null) step.Pieces.Add(new PieceBefore { Id = before.Id, Index = index, Piece = before });
             step.Pieces.AddRange(table.Pieces.Where(p => p.Id >= nextId).Select(p => new PieceBefore { Id = p.Id }));
             if (step.Board is not null || step.Pieces.Count > 0) OnlineRules.Remember(g.Seats[seat], new UndoStep { Table = step });

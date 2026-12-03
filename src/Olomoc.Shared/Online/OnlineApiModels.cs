@@ -30,6 +30,7 @@ public enum OnlineCommandType
     ConfirmResult,                           // end of the game
     Restart,                                 // back to the lobby (names and cabals kept)
     PassMechanism,                           // the planning: a tie's Mécanisme passed (last: the others keep their numbers)
+    SetLayout,                               // the table: a ready-made table put down (Text: its id, TableLayouts), at the setup
 }
 
 /// <summary>
@@ -41,7 +42,7 @@ public enum OnlineCommandType
 /// Auras: ranges shown around a piece (inches, 1 to 9; empty: none). Vp: victory points of each seat, for the result.
 /// Dice: Text (slot "action" or "reaction"), Count (D6), Threshold (2 to 5).
 /// Agenda: Text (agenda; Flag: drawn). Decks: [Artifact, Ministry] of the scenario (Flag: drawn at
-/// random). SetUp: Text (the variant to place), Layout (a ready-made table, <see cref="TableLayouts"/>; null: terrain by hand).
+/// random). SetUp: Text (the variant to place).
 /// </summary>
 public sealed record OnlineCommand(
     OnlineCommandType Type,
@@ -61,8 +62,7 @@ public sealed record OnlineCommand(
     int? Side = null,
     int? Count = null,
     int? Threshold = null,
-    IReadOnlyList<string?>? Decks = null,
-    string? Layout = null);
+    IReadOnlyList<string?>? Decks = null);
 
 /// <summary>Answer to Join (hub): the game's view, or the problem that prevents joining it (notFound, forbidden).</summary>
 public sealed record OnlineJoin(OnlineView? View, string? Error = null);
