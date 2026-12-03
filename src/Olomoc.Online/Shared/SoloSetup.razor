@@ -1,10 +1,12 @@
 @* A new solo game against the System (« Seul — le Bloc vous attend », Occicat): the player's name and cabal,
    the agenda (one of the five of the solo mode, or drawn), its placement where it leaves a choice, the
-   hostility (the Rogues on top of the Artefact). The System's cabal, the decks and the deployment of its
+   hostility (the Rogues on top of the Artefact), and for a chosen agenda a ready-made table (TableLayouts:
+   those keeping the rules with its elements). The System's cabal, the decks and the deployment of its
    cogs are set by the solo mode. *@
 @using Olomoc.Solo
 @inject LocalizationService L
 @inject MyGames Games
+@inject TableAssets Files
 
 <section class="panel solo-setup">
     <h2>@L.Ui("solo.setup.title")</h2>
@@ -27,7 +29,7 @@
     <div class="online-inline solo-choices">
         <label>
             <span>@L.Ui("solo.setup.agenda")</span>
-            <select value="@_agenda" @onchange="e => { _agenda = e.Value?.ToString() ?? Random; _variant = null; }">
+            <select value="@_agenda" @onchange="e => { _agenda = e.Value?.ToString() ?? Random; _variant = null; _layout = null; }">
                 <option value="@Random">🎲 @L.Ui("solo.setup.random")</option>
                 @foreach (var id in SoloRules.Agendas)
                 {
@@ -39,11 +41,24 @@
         {
             <label>
                 <span>@L.Ui("online.offblock.variant")</span>
-                <select value="@(_variant ?? "")" @onchange="e => _variant = e.Value?.ToString() is { Length: > 0 } v ? v : null">
+                <select value="@(_variant ?? "")" @onchange="e => _variant = Empty(e.Value?.ToString())">
                     <option value="">🎲 @L.Ui("solo.setup.random")</option>
                     @foreach (var v in setup.Variants)
                     {
                         <option value="@v.Id">@L.Ui($"online.agenda.variant.{v.Id}")</option>
+                    }
+                </select>
+            </label>
+        }
+        @if (Layouts is { Count: > 0 } layouts)
+        {
+            <label>
+                <span>@L.Ui("online.offblock.layout")</span>
+                <select title="@L.Ui("online.offblock.layout.title")" value="@(Layout ?? "")" @onchange="e => _layout = Empty(e.Value?.ToString())">
+                    <option value="">@L.Ui("online.offblock.layout.none")</option>
+                    @foreach (var l in layouts)
+                    {
+                        <option value="@l.Id">@L.Ui($"online.layout.{l.Id}")</option>
                     }
                 </select>
             </label>
@@ -81,6 +96,7 @@
     private CabalExport? _cabal;
     private string _agenda = Random;
     private string? _variant;
+    private string? _layout;
     private Hostility _hostility = Hostility.Amateur;
     private bool _busy;
     private IReadOnlyList<Problem>? _problems;
@@ -89,8 +105,17 @@
         ? "https://www.occicat.com/wp-content/uploads/2026/11/Seul_2026.pdf"
         : "https://www.occicat.com/wp-content/uploads/2026/11/Seul_2026_EN.pdf";
 
+    // The ready-made tables of the chosen agenda and variant (a drawn agenda: none).
+    private IReadOnlyList<TableLayout> Layouts => Files.Loaded && _agenda.Length > 0 ? SoloRules.Layouts(_agenda, _variant, Files.Manifest) : [];
+
+    // The table chosen, if still offered (another variant may not keep the rules with it).
+    private string? Layout => Layouts.FirstOrDefault(l => l.Id == _layout)?.Id;
+
+    private static string? Empty(string? id) => string.IsNullOrEmpty(id) ? null : id;
+
     protected override async Task OnInitializedAsync()
     {
+        await Files.EnsureLoadedAsync();
         await Games.EnsureLoadedAsync();
         _name = await Games.KnownNameAsync() ?? "";
     }
@@ -104,7 +129,7 @@
             var agenda = _agenda.Length > 0 ? _agenda : SoloRules.Agendas[System.Random.Shared.Next(SoloRules.Agendas.Count)];
             var name = _name.Trim().Length > 0 ? _name.Trim() : await Games.DefaultNameAsync();
             if (_name.Trim().Length > 0) await Games.RememberNameAsync(name);
-            _problems = await Start(new SoloOptions(name, L.Ui("solo.system"), _cabal, agenda, _hostility, _agenda.Length > 0 ? _variant : null));
+            _problems = await Start(new SoloOptions(name, L.Ui("solo.system"), _cabal, agenda, _hostility, _agenda.Length > 0 ? _variant : null, Layout: Layout));
         }
         finally { _busy = false; }
     }

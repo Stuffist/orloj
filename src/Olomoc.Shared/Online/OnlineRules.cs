@@ -55,7 +55,7 @@ public static class OnlineRules
                 => One(DeckRules.Apply(g, seat, c, random, now)),
             OnlineCommandType.SetPlanning or OnlineCommandType.RevealPhase or OnlineCommandType.PassMechanism
                 => One(PlanningRules.Apply(g, seat, c, now)),
-            OnlineCommandType.SetUp => One(SetUp(g, seat, c.Text, table, catalog, random, now)),
+            OnlineCommandType.SetUp => One(SetUp(g, seat, c.Text, table, catalog, random, now, c.Layout)),
             OnlineCommandType.Restart => One(Restart(g, seat, now)),
             OnlineCommandType.ConfirmResult => One(ConfirmResult(g, seat, c.Vp, now)),
             _ => One(Problem.Of("onlineCommand")),
@@ -208,25 +208,50 @@ public static class OnlineRules
     /// « Placer + distribuer », by P1 once the decks are chosen: the agenda's elements on the mat (its
     /// variant: Text; none for an agenda with nothing to place), the ministries dealt, the Artefact pile
     /// built, Robert Kadlec in P1's cabal for « Le Cartographe ». Then the decks can no longer change.
+    /// With a ready-made table (layout, <see cref="TableLayouts"/>): the terrain on the table replaced
+    /// by its own, if it keeps the rules with the agenda's elements.
     /// </summary>
     public static Problem? SetUp(OnlineGame g, int seat, string? variant, TableManifest? manifest, CatalogService catalog,
-        Random random, DateTimeOffset now)
+        Random random, DateTimeOffset now, string? layoutId = null)
     {
         if (g.Step is OnlineStep.Lobby or OnlineStep.Finished) return Problem.Of("onlineStep");
         if (g.First != seat) return Problem.Of("onlineNotFirst");
         if (g.Agenda is not { Artifact: not null, Ministry: not null }) return Problem.Of("onlineDecksNone");
         if (DeckRules.Started(g)) return Problem.Of("onlineDealt");
+        var setup = AgendaSetups.Of(g.Agenda.Id);
+        TableLayout? layout = null;
+        if (layoutId is not null)
+        {
+            // Checked before anything changes: the agenda's elements are those of the variant asked for.
+            if (TableLayouts.Of(layoutId) is not { } l || manifest is null) return Problem.Of("onlineLayout");
+            var elements = setup is { Variants.Count: > 0 } ? setup.Variants.FirstOrDefault(v => v.Id == variant)?.Elements : [];
+            if (elements is null) return Problem.Of("onlineAgendaVariant");
+            if (TableLayouts.Check(l, g.Agenda.Id, elements, manifest) is { } bad) return bad;
+            var table = g.Table ?? TableRules.Create(g);
+            if (table.Pieces.Count(x => x.Kind != PieceKind.Terrain) + elements.Count + l.Pieces.Count > TableRules.MaxPieces)
+                return Problem.Of("onlineTableFull", TableRules.MaxPieces.ToString());
+            layout = l;
+        }
         // As it was, for P1 to undo it (a wrong deck or variant).
         var undo = new SetUpUndo { Decks = DecksJson(g), Escort = g.Escort, FirstState = g.Seats[seat].State is { } st ? GameSession.ToJson(st) : null };
         var nextId = g.Table?.NextId ?? 1;
         // Placing checks everything before changing anything; dealing and the pile cannot fail after it.
         // An agenda with nothing on the mat (Visites, Sabotage…): only the cards.
-        if (AgendaSetups.Of(g.Agenda.Id) is { Variants.Count: > 0 } && AgendaSetups.Place(g, seat, variant, manifest, now) is { } p) return p;
+        if (setup is { Variants.Count: > 0 } && AgendaSetups.Place(g, seat, variant, manifest, now) is { } p) return p;
+        // The terrain there before replaced by the layout's (rulebook p.31: placed by P1 once the
+        // agenda is known), the agenda's zones kept; put back when undone.
+        var removed = new List<PieceBefore>();
+        if (layout is not null)
+        {
+            removed = TableLayouts.Clear(g.Table ??= TableRules.Create(g), nextId);
+            TableLayouts.Put(g, layout, g.Agenda.Id);
+            Log(g, seat, now, "layoutPlaced", layout.Id);
+        }
         DeckRules.SetUp(g, seat, random, now);
         if (g.Agenda.Id == Cartographer) Escort(g, catalog, now);
         else undo.FirstState = null;
         undo.DecksAfter = DecksJson(g);
-        var placed = new TableUndo();
+        var placed = new TableUndo { Pieces = removed };
         placed.Pieces.AddRange((g.Table?.Pieces ?? []).Where(x => x.Id >= nextId).Select(x => new PieceBefore { Id = x.Id }));
         Remember(g.Seats[seat], new UndoStep { SetUp = undo, Table = placed });
         return null;

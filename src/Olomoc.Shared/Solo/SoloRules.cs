@@ -59,6 +59,21 @@ public static class SoloRules
         _ => new(TableManifest.BoardSize, TableManifest.BoardSize / 2),
     };
 
+    /// <summary>The System's Quantar battery: 2″ from point 2, on the median line (P1 places none).</summary>
+    public static AgendaElement SystemBattery => new("battery", 0, -TableManifest.BoardSize / 2 / TableManifest.MmPerInch + 2, Owner: 1);
+
+    /// <summary>
+    /// The ready-made tables a solo game of the agenda can be set up with: those keeping the rules with
+    /// its elements, those of the variant (null: of one of them at least, the variant then drawn among those).
+    /// </summary>
+    public static IReadOnlyList<TableLayout> Layouts(string agenda, string? variant, TableManifest manifest)
+    {
+        if (agenda == QuantarBatteries) return TableLayouts.Compatible(agenda, [SystemBattery], manifest);
+        if (AgendaSetups.Of(agenda) is not { Variants.Count: > 0 } setup) return TableLayouts.Compatible(agenda, [], manifest);
+        var variants = setup.Variants.Where(v => variant is null || v.Id == variant).ToList();
+        return TableLayouts.All.Where(l => variants.Any(v => TableLayouts.Fits(l, agenda, v.Elements, manifest))).ToList();
+    }
+
     /// <summary>A new solo game, set up and planned (null: the problems that prevent it).</summary>
     public static (OnlineGame? Game, IReadOnlyList<Problem> Problems) Create(SoloOptions o, CatalogService catalog, TableManifest manifest,
         Random random, DateTimeOffset now)
@@ -69,6 +84,21 @@ public static class SoloRules
         if (problems.Count > 0) return (null, problems);
         var system = SystemCogs.Select(catalog.CogById).ToArray();
         if (system.Any(c => c is null)) return (null, [Problem.Of("cabalMissing", string.Join(", ", SystemCogs))]);
+        // The agenda's elements: P1 places no Quantar battery, the System's 2″ from point 2 on the median
+        // line; otherwise those of the variant (drawn among those the ready-made table keeps the rules with).
+        var layout = o.Layout is null ? null : TableLayouts.Of(o.Layout);
+        if (o.Layout is not null && layout is null) return (null, [Problem.Of("onlineLayout")]);
+        AgendaVariant? variant = null;
+        IReadOnlyList<AgendaElement> elements = [];
+        if (o.Agenda == QuantarBatteries) elements = [SystemBattery];
+        else if (AgendaSetups.Of(o.Agenda) is { Variants.Count: > 0 } setup)
+        {
+            var variants = setup.Variants.Where(v => v.Id == o.Variant).ToList() is { Count: > 0 } chosen ? chosen : [.. setup.Variants];
+            var fitting = layout is null ? variants : variants.Where(v => TableLayouts.Fits(layout, o.Agenda, v.Elements, manifest)).ToList();
+            variant = fitting.Count switch { 0 => variants[0], 1 => fitting[0], _ => fitting[random.Next(fitting.Count)] };
+            elements = variant.Elements;
+        }
+        if (layout is not null && TableLayouts.Check(layout, o.Agenda, elements, manifest) is { } bad) return (null, [bad]);
         var resolved = catalog.Resolve(o.Cabal);
         var name = o.PlayerName.Trim() is { Length: > 0 } n ? n[..Math.Min(n.Length, OnlineRules.MaxNameLength)] : "P1";
 
@@ -87,13 +117,12 @@ public static class SoloRules
         OnlineRules.Log(g, null, now, "soloStart", ((int)o.Hostility).ToString(CultureInfo.InvariantCulture));
         OnlineRules.Log(g, P, now, "agenda", o.Agenda);
 
-        // The agenda's elements: P1 places no Quantar battery, the System's 2″ from point 2 on the median line.
-        if (o.Agenda == QuantarBatteries)
-            AgendaSetups.Put(g, [new AgendaElement("battery", 0, -TableManifest.BoardSize / 2 / TableManifest.MmPerInch + 2, Owner: 1)]);
-        else if (AgendaSetups.Of(o.Agenda) is { Variants.Count: > 0 } setup)
+        if (o.Agenda == QuantarBatteries) AgendaSetups.Put(g, elements);
+        else if (variant is not null && AgendaSetups.Place(g, P, variant.Id, manifest, now) is { } p) return (null, [p]);
+        if (layout is not null)
         {
-            var variant = setup.Variants.FirstOrDefault(v => v.Id == o.Variant) ?? setup.Variants[random.Next(setup.Variants.Count)];
-            if (AgendaSetups.Place(g, P, variant.Id, manifest, now) is { } p) return (null, [p]);
+            TableLayouts.Put(g, layout, o.Agenda);
+            OnlineRules.Log(g, P, now, "layoutPlaced", layout.Id);
         }
         DeckRules.SetUp(g, P, random, now);
         Deploy(g, catalog, manifest, random, now);

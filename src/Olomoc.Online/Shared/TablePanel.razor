@@ -970,7 +970,9 @@ else
     {
         PieceKind.Cog => CogName(p.Ref),
         PieceKind.Equipment => Catalog.EquipmentById(p.Ref) is { } e ? L.EquipmentName(e).Text : p.Ref,
-        PieceKind.Terrain => Files.Manifest.TerrainOf(p.Ref) is { } t ? TerrainName(t) : p.Ref,
+        // « Sabotage »'s objective terrain (a ready-made table's): named so.
+        PieceKind.Terrain => (Files.Manifest.TerrainOf(p.Ref) is { } t ? TerrainName(t) : p.Ref)
+            + (p.Label is { } label ? $" · {L.Ui($"online.agenda.element.{label}")}" : ""),
         PieceKind.Template => L.Ui($"online.table.template.{p.Ref}"),
         // An agenda's element: its kind and number ("Porte 3"); otherwise the marker's name.
         _ => p.Label is { } kind ? L.Ui($"online.agenda.element.{kind}") + (p.Number is { } n ? $" {n}" : "") : L.Ui($"online.table.marker.{p.Ref}"),

@@ -86,7 +86,7 @@ public sealed record SoloAction(SoloActionKind Kind, string CogId, string? Targe
 /// <summary>Where a solo game stands: still playing, won or lost (and why).</summary>
 public enum SoloOutcome { Playing, Won, Lost }
 
-/// <summary>Settings of a new solo game.</summary>
+/// <summary>Settings of a new solo game (Variant null: drawn; Layout: a ready-made table, null: none).</summary>
 public sealed record SoloOptions(
     string PlayerName,
     string SystemName,
@@ -94,4 +94,5 @@ public sealed record SoloOptions(
     string Agenda,
     Hostility Hostility,
     string? Variant = null,
-    string? Opponent = null);
+    string? Opponent = null,
+    string? Layout = null);

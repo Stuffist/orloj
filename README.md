@@ -759,6 +759,17 @@ connection.
     from the centre; a choice where the agenda leaves one: which median, which diagonal…), as
     ordinary pieces with their name and number (the objective markers locked: the padlock frees them) (doors, accumulators), the
     batteries in their player's color, the zones de Fiel under the secrets of « Seuls dans le noir ».
+    With it, a **ready-made table** (« Décors », `Online/TableLayouts.cs`, 11 layouts): its terrain
+    replaces the terrain on the table (the agenda's zones kept; undone with the rest). Only the layouts
+    keeping the setup's rules with the agenda's elements (of the variant chosen) are offered, checked
+    on the pieces' outlines, in the browser and again on the server: terrain 2″ from the edges and
+    from any other terrain or marker unless touching it (rulebook p.31), a zone excepted (p.13), room
+    left for the Quantar batteries (moved later); « Sabotage »: 1 objective piece touching the centre and
+    2 within 4″ of it, locked and named « Décor objectif » (another agenda: plain terrain). The mats'
+    marks (centre, median, diagonals) leave little room: 2 layouts are clear of all of them (every agenda
+    but Sabotage), the others fit one diagonal or one half (in pairs, mirrored), the agendas with nothing
+    on the mat, or Sabotage. Each is the same for both camps (turned by 180°, or mirrored about the
+    median line). Solo: the same choice, the variant drawn among those the layout fits.
     **La Gargoule is not offered online** (`OnlineRules.OnlineAgendas`: its 7 activation cards
     replacing the ministries are not played).
   - **Decks** (`Online/DeckRules.cs`, `Online/CardDecks.cs`: the cards as printed, rank, planning
