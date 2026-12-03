@@ -99,8 +99,8 @@ public sealed class InstinctOpponent : ISoloOpponent
 
     public IReadOnlyList<string?> Plan(SoloSituation s, IReadOnlyList<string> hand, Random random)
     {
-        var ministries = hand.Where(c => c.StartsWith("min:")).ToList();
-        var cards = hand.Where(c => !c.StartsWith("min:")).ToList();
+        var ministries = hand.Where(PlanningCard.IsMinistry).ToList();
+        var cards = hand.Where(c => !PlanningCard.IsMinistry(c)).ToList();
         if (ministries.Count > 0) cards.Add(ministries[random.Next(ministries.Count)]);
         var row = cards.ToArray();
         random.Shuffle(row);
@@ -108,7 +108,7 @@ public sealed class InstinctOpponent : ISoloOpponent
         while (slots.Count < PlanningRules.Slots) slots.Add(null);
         // « Surveillance » played last cycle: its lowest rank activation on the rightmost slot.
         if (s.Solo.SurveillanceCycle == s.Game.Cycle
-            && slots.OfType<string>().Where(c => c.StartsWith("act:")).OrderBy(c => s.SystemCog(c[4..])?.Rank ?? 0).FirstOrDefault() is { } lowest)
+            && slots.OfType<string>().Where(PlanningCard.IsAct).OrderBy(c => s.SystemCog(PlanningCard.Key(c))?.Rank ?? 0).FirstOrDefault() is { } lowest)
         {
             var last = slots.FindLastIndex(c => c is not null);
             var at = slots.IndexOf(lowest);

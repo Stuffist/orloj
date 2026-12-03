@@ -93,7 +93,7 @@
                         <div class="life-line" title="@L.Ui("equipment.lifeLinePrefix")">
                             @foreach (var hp in e.LifeLinePrefix)
                             {
-                                <span class="pip @hp.ToString().ToLower()" title="@L.Ui($"hp.{hp}")"></span>
+                                <span class="pip @hp.ToString().ToLowerInvariant()" title="@L.Ui($"hp.{hp}")"></span>
                             }
                         </div>
                     }

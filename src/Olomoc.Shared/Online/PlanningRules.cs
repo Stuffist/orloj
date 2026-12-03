@@ -49,9 +49,9 @@ public static class PlanningRules
         var ministries = g.Decks?.Hands.ElementAtOrDefault(seat) ?? [];
         return
         [
-            .. cogs.Where(c => !lost.Contains(c.CogId)).OrderByDescending(c => c.Rank).Select(c => $"act:{c.CogId}"),
-            .. Enumerable.Range(1, propaganda).Select(n => n == 1 && surNosVies ? $"prop:{CardDecks.SurNosVies}" : $"prop:{n}"),
-            .. ministries.Distinct().Select(id => $"min:{id}"),
+            .. cogs.Where(c => !lost.Contains(c.CogId)).OrderByDescending(c => c.Rank).Select(c => PlanningCard.Act(c.CogId)),
+            .. Enumerable.Range(1, propaganda).Select(n => PlanningCard.Propaganda(n == 1 && surNosVies ? CardDecks.SurNosVies : n.ToString())),
+            .. ministries.Distinct().Select(PlanningCard.Ministry),
         ];
     }
 
@@ -73,7 +73,7 @@ public static class PlanningRules
         var hand = Hand(g, seat);
         var cards = slots.OfType<string>().ToList();
         if (cards.Any(c => !hand.Contains(c)) || cards.Distinct().Count() != cards.Count) return Problem.Of("onlinePlanning");
-        if (cards.Count(c => c.StartsWith("min:")) > 1) return Problem.Of("onlinePlanningMinistries");
+        if (cards.Count(PlanningCard.IsMinistry) > 1) return Problem.Of("onlinePlanningMinistries");
         planning.Slots[seat] = slots.ToList();
         return null;
     }
@@ -132,9 +132,9 @@ public static class PlanningRules
     {
         var planning = g.Planning ?? new OnlinePlanning();
         for (var seat = 0; seat < planning.Slots.Count; seat++)
-            foreach (var card in planning.Slots[seat].OfType<string>().Where(c => c.StartsWith("min:")))
-                if (g.Decks is { } decks && decks.Hands.ElementAtOrDefault(seat) is { } hand && hand.Remove(card[4..]))
-                    decks.Played[seat].Add(card[4..]);
+            foreach (var card in planning.Slots[seat].OfType<string>().Where(PlanningCard.IsMinistry))
+                if (g.Decks is { } decks && decks.Hands.ElementAtOrDefault(seat) is { } hand && hand.Remove(PlanningCard.Key(card)))
+                    decks.Played[seat].Add(PlanningCard.Key(card));
         var lost = planning.Lost.Select((cogs, seat) => cogs
             .Union(g.Seats[seat].State?.Cogs.Where(c => c.OutOfAction).Select(c => c.CogId) ?? []).ToList()).ToList();
         g.Planning = new OnlinePlanning { Lost = lost };
@@ -154,4 +154,18 @@ public static class PlanningRules
             planning.Slots.Select((s, seat) => s.Take(planning.Revealed).Select(c => c is null ? 0 : Rank(g, seat, c)).ToList()).Cast<IReadOnlyList<int>>().ToList(),
             planning.Priorities.Take(planning.Revealed).ToList());
     }
+}
+
+/// <summary>Ids of the planning cards: "act:{cog}", "prop:{n}", "min:{ministry}".</summary>
+public static class PlanningCard
+{
+    public static string Act(string cog) => "act:" + cog;
+    public static string Propaganda(string key) => "prop:" + key;
+    public static string Ministry(string id) => "min:" + id;
+
+    public static bool IsAct(string card) => card.StartsWith("act:", StringComparison.Ordinal);
+    public static bool IsMinistry(string card) => card.StartsWith("min:", StringComparison.Ordinal);
+
+    /// <summary>What the card stands for: the cog, the ministry, the propaganda key.</summary>
+    public static string Key(string card) => card[(card.IndexOf(':') + 1)..];
 }

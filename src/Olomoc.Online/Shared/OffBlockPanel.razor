@@ -53,7 +53,7 @@
                         <ul class="offblock-stack-names">
                             @foreach (var id in cards)
                             {
-                                <li class="@(Spent(s, id) ? "spent" : null)" title="@MinistryText(id)">@CardName($"min:{id}")</li>
+                                <li class="@(Spent(s, id) ? "spent" : null)" title="@MinistryText(id)">@CardName(PlanningCard.Ministry(id))</li>
                             }
                         </ul>
                     </div>
@@ -72,7 +72,7 @@
                 {
                     <div class="offblock-group offblock-hand" @ondragover:preventDefault @ondrop="DropOnHandAsync">
                         <span class="online-label">@L.Ui("online.offblock.myHand")</span>
-                        @foreach (var row in new[] { planning.MyHand.Where(c => !c.StartsWith("min:")), planning.MyHand.Where(c => c.StartsWith("min:")) })
+                        @foreach (var row in new[] { planning.MyHand.Where(c => !PlanningCard.IsMinistry(c)), planning.MyHand.Where(PlanningCard.IsMinistry) })
                         {
                             <div class="offblock-row">
                                 @foreach (var card in row)
@@ -279,9 +279,9 @@
         var draft = Draft(View.Planning!);
         var before = draft[slot];
         for (var i = 0; i < draft.Length; i++)
-            if (draft[i] == card || card.StartsWith("min:") && draft[i]?.StartsWith("min:") == true) draft[i] = null;
+            if (draft[i] == card || PlanningCard.IsMinistry(card) && draft[i] is { } other && PlanningCard.IsMinistry(other)) draft[i] = null;
         draft[slot] = card;
-        if (before is not null && before != card && from is { } f && draft[f] is null && !(before.StartsWith("min:") && card.StartsWith("min:")))
+        if (before is not null && before != card && from is { } f && draft[f] is null && !(PlanningCard.IsMinistry(before) && PlanningCard.IsMinistry(card)))
             draft[f] = before;
         return SendDraftAsync();
     }
@@ -368,12 +368,12 @@
 
     // Hover text of a card: its name, and what it does for a ministry.
     private string CardTitle(string card) =>
-        card.StartsWith("min:") && MinistryText(card[4..]) is { } text ? $"{CardName(card)} — {text}" : CardName(card);
+        PlanningCard.IsMinistry(card) && MinistryText(PlanningCard.Key(card)) is { } text ? $"{CardName(card)} — {text}" : CardName(card);
 
     // A ministry played in a previous cycle, or revealed in this one.
     private bool Spent(int seat, string id) =>
         View.Decks?.Played.ElementAtOrDefault(seat)?.Contains(id) == true
-        || View.Planning?.Revealed.ElementAtOrDefault(seat)?.Contains($"min:{id}") == true;
+        || View.Planning?.Revealed.ElementAtOrDefault(seat)?.Contains(PlanningCard.Ministry(id)) == true;
 
     private string Readiness(OnlinePlanningView planning) =>
         string.Join(" · ", View.Seats.Select((s, i) => L.Ui(planning.Complete.ElementAtOrDefault(i) ? "online.offblock.planned" : "online.offblock.planning.pending", s.Name)));

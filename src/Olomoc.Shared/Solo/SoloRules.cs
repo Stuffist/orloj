@@ -202,7 +202,7 @@ public static class SoloRules
         if (g.Planning is not { Revealed: > 0 } planning) return;
         var phase = planning.Revealed - 1;
         var cards = planning.Slots.Select(s => s.ElementAtOrDefault(phase)).ToList();
-        if (cards.Contains("min:desinformation"))
+        if (cards.Contains(PlanningCard.Ministry("desinformation")))
         {
             var mine = planning.Slots[P];
             var hidden = Enumerable.Range(planning.Revealed, PlanningRules.Slots - planning.Revealed).Where(i => mine[i] is not null).ToList();
@@ -211,7 +211,7 @@ public static class SoloRules
             for (var k = 0; k < hidden.Count; k++) mine[hidden[k]] = shuffled[k];
             OnlineRules.Log(g, P, now, "soloDisinformation");
         }
-        if (cards.Contains("min:surveillance")) g.Solo!.SurveillanceCycle = g.Cycle + 1;
+        if (cards.Contains(PlanningCard.Ministry("surveillance"))) g.Solo!.SurveillanceCycle = g.Cycle + 1;
     }
 
     /// <summary>The revealed phase whose System card is not played yet (null: none).</summary>

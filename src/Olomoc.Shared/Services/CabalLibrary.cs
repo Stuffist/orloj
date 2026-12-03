@@ -260,7 +260,7 @@ public sealed class CabalLibrary
         c.Faction?.Code + "|" + string.Join("|", c.Cogs.OrderBy(s => s.Rank).Select(s => $"{s.Rank}:{s.Cog.Id}:{s.Equipment?.Id}"));
 
     private static bool SameName(string? a, string? b) =>
-        string.Equals(a?.Trim(), b?.Trim(), StringComparison.CurrentCultureIgnoreCase);
+        CabalSyncRules.Key(a ?? "") == CabalSyncRules.Key(b ?? "");
 
     private async Task<T?> ReadAsync<T>(string key) where T : class
     {

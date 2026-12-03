@@ -50,7 +50,7 @@ public static class TournamentRules
         var problems = new List<Problem>();
         var trimmed = name?.Trim() ?? "";
         if (trimmed.Length is 0 || trimmed.Length > MaxNameLength) problems.Add(Problem.Of("playerName", MaxNameLength.ToString()));
-        else if (t.Players.Any(p => p.Id != playerId && string.Equals(p.Name, trimmed, StringComparison.CurrentCultureIgnoreCase)))
+        else if (t.Players.Any(p => p.Id != playerId && string.Equals(p.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
             problems.Add(Problem.Of("nameTaken", trimmed));
 
         if (faction is null || catalog.AllFactions.All(f => f.Code != faction))

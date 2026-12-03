@@ -69,6 +69,21 @@ public class ServerTests(TempDataServer factory) : IClassFixture<TempDataServer>
         Assert.Equal("DENY", Header("X-Frame-Options"));
         Assert.Equal("nosniff", Header("X-Content-Type-Options"));
     }
+
+    // CSRF: a change sent by another site (a sibling subdomain included) is refused before reaching
+    // the API; from the site itself, or from a client that is not a browser, it goes through (here:
+    // 401, no session).
+    [Theory]
+    [InlineData("same-site", HttpStatusCode.Forbidden)]
+    [InlineData("cross-site", HttpStatusCode.Forbidden)]
+    [InlineData("same-origin", HttpStatusCode.Unauthorized)]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    public async Task Api_changes_from_the_site_only(string? fetchSite, HttpStatusCode expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/logout-others");
+        if (fetchSite is not null) request.Headers.Add("Sec-Fetch-Site", fetchSite);
+        Assert.Equal(expected, (await Client().SendAsync(request)).StatusCode);
+    }
 }
 
 /// <summary>Site started in memory on a temporary data folder (not the development one).</summary>

@@ -577,7 +577,7 @@ else
                                     @for (var i = 0; i < cog.LifeLine.Count; i++)
                                     {
                                         var (index, point) = (i, cog.PointAt(i));
-                                        var pip = $"pip {point.ToString().ToLower()} {(cog.IsChecked(i) ? "marked" : "")} {(point != cog.LifeLine[i] ? "fortified" : "")}";
+                                        var pip = $"pip {point.ToString().ToLowerInvariant()} {(cog.IsChecked(i) ? "marked" : "")} {(point != cog.LifeLine[i] ? "fortified" : "")}";
                                         @if (editable)
                                         {
                                             <button class="@pip" type="button" title="@L.Ui($"hp.{point}") · @L.Ui("play.hp.toggle")" aria-pressed="@cog.IsChecked(i)"

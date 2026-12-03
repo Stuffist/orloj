@@ -63,7 +63,7 @@ else
                 <span class="counter-track">
                     <button class="step" @onclick="() => Act(() => game.AdjustVictoryPoints(-1))" disabled="@(s.VictoryPoints == 0)" aria-label="@L.Ui("play.vp") −">−</button>
                     <span class="counter-value vp-value">@s.VictoryPoints</span>
-                    <button class="step" @onclick="() => Act(() => game.AdjustVictoryPoints(1))" aria-label="@L.Ui("play.vp") +">+</button>
+                    <button class="step" @onclick="() => Act(() => game.AdjustVictoryPoints(1))" disabled="@(s.VictoryPoints >= GameSession.MaxVictoryPoints)" aria-label="@L.Ui("play.vp") +">+</button>
                 </span>
             </div>
         </div>

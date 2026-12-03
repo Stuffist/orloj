@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +20,7 @@ public class DocumentStore<T> where T : class, IStoredDocument, new()
     private readonly string _kind;
     private readonly int _maxDocuments;
     private readonly JsonSerializerOptions _json;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+    private readonly StripedLocks _locks = new();
 
     public DocumentStore(IDbContextFactory<OlomocDb> db, string kind, int maxDocuments, JsonSerializerOptions json)
     {
@@ -80,20 +79,15 @@ public class DocumentStore<T> where T : class, IStoredDocument, new()
         while (true)
         {
             var code = new string(Enumerable.Range(0, CodeLength).Select(_ => Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)]).ToArray());
-            var gate = _locks.GetOrAdd(code, _ => new SemaphoreSlim(1, 1));
-            await gate.WaitAsync();
-            try
-            {
-                if (await db.Documents.AnyAsync(d => d.Kind == _kind && d.Code == code)) continue;
-                var doc = new T { Code = code, CreatedAt = DateTimeOffset.UtcNow };
-                init(doc);
-                var row = new StoredDocumentRow { Kind = _kind, Code = code, CreatedAt = doc.CreatedAt.UtcDateTime };
-                Write(row, doc);
-                db.Documents.Add(row);
-                await db.SaveChangesAsync();
-                return doc;
-            }
-            finally { gate.Release(); }
+            using var _ = await _locks.LockAsync(code);
+            if (await db.Documents.AnyAsync(d => d.Kind == _kind && d.Code == code)) continue;
+            var doc = new T { Code = code, CreatedAt = DateTimeOffset.UtcNow };
+            init(doc);
+            var row = new StoredDocumentRow { Kind = _kind, Code = code, CreatedAt = doc.CreatedAt.UtcDateTime };
+            Write(row, doc);
+            db.Documents.Add(row);
+            await db.SaveChangesAsync();
+            return doc;
         }
     }
 
@@ -104,21 +98,16 @@ public class DocumentStore<T> where T : class, IStoredDocument, new()
     public async Task<TResult?> UpdateAsync<TResult>(string code, Func<T, (bool Save, TResult Result)> change) where TResult : class
     {
         if (Normalize(code) is not { } c) return null;
-        var gate = _locks.GetOrAdd(c, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        try
+        using var _ = await _locks.LockAsync(c);
+        await using var db = await _db.CreateDbContextAsync();
+        if (await db.Documents.FindAsync(_kind, c) is not { } row || Read(row) is not { } doc) return null;
+        var (save, result) = change(doc);
+        if (save)
         {
-            await using var db = await _db.CreateDbContextAsync();
-            if (await db.Documents.FindAsync(_kind, c) is not { } row || Read(row) is not { } doc) return null;
-            var (save, result) = change(doc);
-            if (save)
-            {
-                Write(row, doc);
-                await db.SaveChangesAsync();
-            }
-            return result;
+            Write(row, doc);
+            await db.SaveChangesAsync();
         }
-        finally { gate.Release(); }
+        return result;
     }
 
     /// <summary>
@@ -128,27 +117,18 @@ public class DocumentStore<T> where T : class, IStoredDocument, new()
     public async Task<TResult?> DeleteAsync<TResult>(string code, Func<T, (bool Delete, TResult Result)> decide) where TResult : class
     {
         if (Normalize(code) is not { } c) return null;
-        var gate = _locks.GetOrAdd(c, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        try
+        using var _ = await _locks.LockAsync(c);
+        await using var db = await _db.CreateDbContextAsync();
+        if (await db.Documents.FindAsync(_kind, c) is not { } row || Read(row) is not { } doc) return null;
+        var (delete, result) = decide(doc);
+        if (delete)
         {
-            await using var db = await _db.CreateDbContextAsync();
-            if (await db.Documents.FindAsync(_kind, c) is not { } row || Read(row) is not { } doc) return null;
-            var (delete, result) = decide(doc);
-            if (delete)
-            {
-                db.Documents.Remove(row);
-                await db.SaveChangesAsync();
-            }
-            return result;
+            db.Documents.Remove(row);
+            await db.SaveChangesAsync();
         }
-        finally { gate.Release(); }
+        return result;
     }
 
-    /// <summary>
-    /// Deletes the documents unchanged since <paramref name="maxAge"/> that
-    /// <paramref name="removable"/> accepts; returns their number.
-    /// </summary>
     /// <summary>Codes of the documents unchanged for <paramref name="maxAge"/> (candidates for a purge).</summary>
     public async Task<List<string>> StaleAsync(TimeSpan maxAge)
     {
@@ -157,6 +137,10 @@ public class DocumentStore<T> where T : class, IStoredDocument, new()
         return await db.Documents.Where(d => d.Kind == _kind && d.UpdatedAt < limit).Select(d => d.Code).ToListAsync();
     }
 
+    /// <summary>
+    /// Deletes the documents unchanged since <paramref name="maxAge"/> that
+    /// <paramref name="removable"/> accepts; returns their number.
+    /// </summary>
     public async Task<int> PurgeAsync(TimeSpan maxAge, Func<T, bool> removable)
     {
         var candidates = await StaleAsync(maxAge);

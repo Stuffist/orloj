@@ -16,6 +16,7 @@ public sealed class GameSession
     public const int MaxDarkness = 3;
     public const int MaxBile = 3;
     public const int MaxHunt = 3;
+    public const int MaxVictoryPoints = 99;
     public const int ActionsPerCycle = 4;
     private const int UndoDepth = 100;
 
@@ -266,7 +267,7 @@ public sealed class GameSession
 
     public void AdjustVictoryPoints(int delta)
     {
-        var points = Math.Max(0, State.VictoryPoints + delta);
+        var points = Math.Clamp(State.VictoryPoints + delta, 0, MaxVictoryPoints);
         if (points == State.VictoryPoints) return;
         Record();
         State.VictoryPoints = points;

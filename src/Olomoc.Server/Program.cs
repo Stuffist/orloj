@@ -167,6 +167,7 @@ app.Use((ctx, next) =>
     return next();
 });
 app.UseSecurityHeaders();
+app.UseSameOriginWrites();                 // CSRF: API changes from the site's pages only
 
 ClientApps.Map(app);                        // browser app: /_framework, /builder, /pairings and /online sections
 app.UseStaticFiles();                       // index.html, shared files: /_content/Olomoc.Shared/…

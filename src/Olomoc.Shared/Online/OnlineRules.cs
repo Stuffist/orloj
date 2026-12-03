@@ -20,7 +20,7 @@ public static class OnlineRules
     public const int UndoDepth = 60;
     public const int InitiativeDice = 5;
     public const int Success = 5;               // success threshold of the D6 (rulebook p.10)
-    public const int MaxVictoryPoints = 99;
+    public const int MaxVictoryPoints = GameSession.MaxVictoryPoints;
 
     /// <summary>
     /// Agendas offered online: the official ones but La Gargoule (its 7 activation cards replacing the
@@ -78,7 +78,7 @@ public static class OnlineRules
         if (s.TournamentPlayerId is not null) return Problem.Of("onlineTournamentName");
         var trimmed = name?.Trim() ?? "";
         if (trimmed.Length is 0 || trimmed.Length > MaxNameLength) return Problem.Of("playerName", MaxNameLength.ToString());
-        if (g.Seats.Where((o, i) => i != seat).Any(o => string.Equals(o.Name, trimmed, StringComparison.CurrentCultureIgnoreCase)))
+        if (g.Seats.Where((o, i) => i != seat).Any(o => string.Equals(o.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
             return Problem.Of("nameTaken", trimmed);
         if (s.Name.Length == 0) Log(g, seat, now, "joined", trimmed);
         s.Name = trimmed;
@@ -338,6 +338,8 @@ public static class OnlineRules
     public static Problem? CheckState(OnlineGame g, GameState current, GameState next, CatalogService catalog)
     {
         var invalid = Problem.Of("onlineState");
+        // Nulls: only from a client written by hand (the JSON does not enforce the annotations).
+        if (next.Cogs is null || next.Cogs.Any(c => c is null || c.LifeLine is null || c.Checked is null || c.Uses is null)) return invalid;
         if (next.Cogs.Count != current.Cogs.Count) return invalid;
         if (next.Bile is < 0 or > GameSession.MaxBile || next.Hunt is < 0 or > GameSession.MaxHunt
             || next.VictoryPoints is < 0 or > MaxVictoryPoints) return invalid;

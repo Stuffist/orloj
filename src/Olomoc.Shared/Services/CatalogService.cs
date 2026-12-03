@@ -57,8 +57,8 @@ public sealed class CatalogService
         Loaded = true;
     }
 
-    public Cog? CogById(string id) => _cogById.GetValueOrDefault(id);
-    public Equipment? EquipmentById(string id) => _equipmentById.GetValueOrDefault(id);
+    public Cog? CogById(string? id) => id is null ? null : _cogById.GetValueOrDefault(id);
+    public Equipment? EquipmentById(string? id) => id is null ? null : _equipmentById.GetValueOrDefault(id);
 
     /// <summary>
     /// Extra cards that can be offered to a cog that has the ability (Medic Ruzicka), except the
@@ -76,9 +76,6 @@ public sealed class CatalogService
 
     public IReadOnlyList<Faction> AllFactions => FactionReference.Factions;
 
-    /// <summary>Alignment of a faction (Light / Darkness); null if the code is unknown.</summary>
-    public Alignment? AlignmentOf(string factionCode) => AllFactions.FirstOrDefault(f => f.Code == factionCode)?.Alignment;
-
     /// <summary>
     /// Cards of an exported or saved cabal, found again by their ids in the current card catalog.
     /// Each cog takes back the slot of its rank; whatever cannot be found (removed card, rank
@@ -95,8 +92,9 @@ public sealed class CatalogService
             missing.Add(cabal.Faction!.Name);
             faction = null;
         }
-        foreach (var slot in cabal.Cogs)
+        foreach (var slot in cabal.Cogs ?? [])
         {
+            if (slot?.Cog is null) continue;     // unreadable entry (a cabal written by hand)
             if (CogById(slot.Cog.Id) is not { Rank: >= 1 and <= 3 } cog || cogs[cog.Rank - 1] is not null)
             {
                 missing.Add(slot.Cog.Name);

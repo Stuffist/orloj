@@ -1,3 +1,5 @@
+using Olomoc.Online;
+
 namespace Olomoc.Solo;
 
 /// <summary>A generic ability whose use per planning phase is limited (rulebook p.21).</summary>
@@ -51,5 +53,5 @@ public static class SoloLimits
 
     // A ministry revealed in this cycle (either side): its effect lasts until the end of the cycle.
     private static bool Revealed(SoloSituation s, string ministry) =>
-        s.Game.Planning is { } planning && planning.Slots.Any(row => row.Take(planning.Revealed).Contains($"min:{ministry}"));
+        s.Game.Planning is { } planning && planning.Slots.Any(row => row.Take(planning.Revealed).Contains(PlanningCard.Ministry(ministry)));
 }

@@ -315,7 +315,7 @@ else
                         <div class="life-line">
                             @foreach (var hp in cog.LifeLine)
                             {
-                                <span class="pip @hp.ToString().ToLower()" title="@L.Ui($"hp.{hp}")"></span>
+                                <span class="pip @hp.ToString().ToLowerInvariant()" title="@L.Ui($"hp.{hp}")"></span>
                             }
                         </div>
                         <AbilityList Cog="cog" />

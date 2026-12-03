@@ -42,3 +42,26 @@ public static class SecurityHeaders
         return next();
     });
 }
+
+/// <summary>
+/// API changes (POST, PUT, DELETE…) only from the site's own pages. The session cookie is
+/// SameSite=Strict, but a sibling subdomain (another site of the same server) counts as the same
+/// site: a form there could still send a bodiless POST with the cookie. Browsers say where a
+/// request comes from (Sec-Fetch-Site); clients that do not (tests, scripts) carry no cookie of a
+/// visitor and are let through.
+/// </summary>
+public static class SameOriginWrites
+{
+    public static IApplicationBuilder UseSameOriginWrites(this IApplicationBuilder app) => app.Use((ctx, next) =>
+    {
+        var request = ctx.Request;
+        if (request.Path.StartsWithSegments("/api")
+            && !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) && !HttpMethods.IsOptions(request.Method)
+            && request.Headers["Sec-Fetch-Site"] is { Count: > 0 } site && site != "same-origin")
+        {
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        }
+        return next();
+    });
+}

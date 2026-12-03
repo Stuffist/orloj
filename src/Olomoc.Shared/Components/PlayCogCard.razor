@@ -27,7 +27,7 @@
                 var index = i;
                 var point = S.PointAt(i);
                 var marked = S.IsChecked(i);
-                <button class="pip @point.ToString().ToLower() @(marked ? "marked" : null) @(point != S.LifeLine[i] ? "fortified" : null)"
+                <button class="pip @point.ToString().ToLowerInvariant() @(marked ? "marked" : null) @(point != S.LifeLine[i] ? "fortified" : null)"
                         title="@L.Ui($"hp.{point}") · @L.Ui("play.hp.toggle")" aria-pressed="@marked"
                         @onclick="() => TogglePoint(index)"></button>
             }

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Olomoc.Accounts;
 using Olomoc.Server.Accounts;
@@ -34,7 +35,8 @@ public static class ZoneEndpoints
         read.MapGet("{code}/games/{id:long}/photo", GetPhoto);
 
         api.MapPost("{code}/games", AddGame).RequireRateLimiting(EntryPolicy);
-        api.MapPut("{code}/games/{id:long}/photo", PutPhoto).RequireRateLimiting(EntryPolicy);
+        api.MapPut("{code}/games/{id:long}/photo", PutPhoto).RequireRateLimiting(EntryPolicy)
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ZoneRules.MaxPhotoBytes + 1));   // above the 64 KB of the other requests
         var write = api.MapGroup("{code}").RequireRateLimiting(TournamentEndpoints.WritePolicy);
         write.MapPut("games/{id:long}", UpdateGame);
         write.MapDelete("games/{id:long}", DeleteGame);
@@ -214,7 +216,7 @@ public static class ZoneEndpoints
             return (true, Results.NoContent());
         });
         if (result is null) return NotFound();
-        stats.Invalidate(code.ToUpperInvariant());
+        if (result is NoContent) stats.Invalidate(ZoneStore.Normalize(code)!);
         return result;
     }
 
@@ -245,9 +247,9 @@ public static class ZoneEndpoints
         });
         if (updated is null) return NotFound();
         // As stored: only an Online zone receives the online games.
-        if (updated.ReceivesOnline) await OnlyReceiverAsync(zones, code.ToUpperInvariant());
-        stats.Invalidate(code.ToUpperInvariant());
-        await audit.LogAsync(AdminEndpoints.AdminName(ctx), "updateZone", code.ToUpperInvariant(), updated.Name);
+        if (updated.ReceivesOnline) await OnlyReceiverAsync(zones, updated.Code);
+        stats.Invalidate(updated.Code);
+        await audit.LogAsync(AdminEndpoints.AdminName(ctx), "updateZone", updated.Code, updated.Name);
         return Results.NoContent();
     }
 
@@ -257,11 +259,12 @@ public static class ZoneEndpoints
     {
         var name = await zones.DeleteAsync(code, z => (true, z.Name));
         if (name is null) return NotFound();
-        var removed = await games.DeleteZoneAsync(code.ToUpperInvariant());
-        photos.DeleteZone(code.ToUpperInvariant());
+        var c = ZoneStore.Normalize(code)!;
+        var removed = await games.DeleteZoneAsync(c);
+        photos.DeleteZone(c);
         await zones.AssignSlotsAsync();                // its hexagon freed: for a zone that had none
-        stats.Invalidate(code.ToUpperInvariant());
-        await audit.LogAsync(AdminEndpoints.AdminName(ctx), "deleteZone", code.ToUpperInvariant(), $"{name} ({removed})");
+        stats.Invalidate(c);
+        await audit.LogAsync(AdminEndpoints.AdminName(ctx), "deleteZone", c, $"{name} ({removed})");
         return Results.NoContent();
     }
 

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Olomoc.Server.Zones;
 using Olomoc.Tournaments;
 using Olomoc.Tournaments.Stats;
@@ -48,7 +49,7 @@ public static class TournamentEndpoints
             TournamentStore store, TournamentZoneSync zone) =>
         {
             var result = await Organizer(code, ctx, store, t => Done(TournamentRules.SetResult(t, round, table, body.VpA, body.VpB, body.CabalA, body.CabalB, body.First, body.End), status: 400));
-            await zone.SyncAsync(code);
+            if (result is NoContent) await zone.SyncAsync(code);
             return result;
         });
         write.MapPut("scenarios", (string code, ScenariosRequest body, HttpContext ctx, TournamentStore store) =>
@@ -78,7 +79,7 @@ public static class TournamentEndpoints
                 stats.Update(t, DateTimeOffset.UtcNow);
                 return (true, Results.NoContent());
             });
-            await zone.SyncAsync(code);
+            if (result is NoContent) await zone.SyncAsync(code);
             return result;
         });
 

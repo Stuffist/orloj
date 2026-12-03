@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using Olomoc.Server.Hosting;
 using Olomoc.Server.Tournaments;
 using Olomoc.Zones;
 
@@ -13,18 +13,18 @@ namespace Olomoc.Server.Zones;
 public sealed class TournamentZoneSync(TournamentStore tournaments, ZoneStore zones, ZoneGameStore games, ZoneStats stats,
     ILogger<TournamentZoneSync> log)
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
+    private readonly StripedLocks _locks = new();
 
     /// <summary>The tournament's games in its zone, as they are now (nothing if it has no zone).</summary>
-    public Task SyncAsync(string code) => RunAsync(code, async () =>
+    public Task SyncAsync(string code) => RunAsync(code, async c =>
     {
-        if (await tournaments.LoadAsync(code) is not { Zone: { } zone } t) return;
+        if (await tournaments.LoadAsync(c) is not { Zone: { } zone } t) return;
         await ApplyAsync(zone, t.Code, TournamentZone.Games(t));
     });
 
     /// <summary>Tournament deleted: its games leave the zone (unless the zone is closed).</summary>
     public Task RemoveAsync(string code, string? zone) => zone is null ? Task.CompletedTask
-        : RunAsync(code, () => ApplyAsync(zone, code.ToUpperInvariant(), new Dictionary<int, ZoneGame>()));
+        : RunAsync(code, c => ApplyAsync(zone, c, new Dictionary<int, ZoneGame>()));
 
     private async Task ApplyAsync(string zone, string tournament, IReadOnlyDictionary<int, ZoneGame> wanted)
     {
@@ -33,12 +33,11 @@ public sealed class TournamentZoneSync(TournamentStore tournaments, ZoneStore zo
     }
 
     // The tournament's own result stays saved even if copying fails: logged, caught up at the next change.
-    private async Task RunAsync(string code, Func<Task> work)
+    private async Task RunAsync(string code, Func<string, Task> work)
     {
-        var gate = _locks.GetOrAdd(code.ToUpperInvariant(), _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        try { await work(); }
-        catch (Exception e) { log.LogError(e, "Tournament {Code}: copy of the results into its zone failed.", code); }
-        finally { gate.Release(); }
+        if (TournamentStore.Normalize(code) is not { } c) return;
+        using var _ = await _locks.LockAsync(c);
+        try { await work(c); }
+        catch (Exception e) { log.LogError(e, "Tournament {Code}: copy of the results into its zone failed.", c); }
     }
 }
