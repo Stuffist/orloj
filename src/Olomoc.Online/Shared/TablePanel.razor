@@ -1174,11 +1174,20 @@ else
     private int _layoutPick;
 
     // The ready-made tables offered (TableLayouts.Offered: keeping the rules with what is on the table),
-    // at the setup only: once the agenda is chosen, until the first phase is revealed.
-    private IReadOnlyList<TableLayout> Layouts(OnlineTable table) =>
-        View.Agenda is { } agenda && TableLayouts.InSetup(agenda.Id, View.Cycle, View.Planning?.Phase ?? 0)
-            ? TableLayouts.Offered(agenda.Id, View.Decks?.Fallen is not null, table, Files.Manifest)
-            : [];
+    // at the setup only: once the agenda is chosen, until the first phase is revealed. Asked again only
+    // when the markers change (not at each move of a piece: every render).
+    private IReadOnlyList<TableLayout> Layouts(OnlineTable table)
+    {
+        if (View.Agenda is not { } agenda || !TableLayouts.InSetup(agenda.Id, View.Cycle, View.Planning?.Phase ?? 0)) return [];
+        var setUp = View.Decks?.Fallen is not null;
+        var key = $"{agenda.Id}|{setUp}|" + string.Join(';', table.Pieces.Where(p => p is { OnBoard: true, Kind: PieceKind.Marker }).Select(p => $"{p.Id},{p.X},{p.Y}"));
+        if (_layouts is { } known && known.Key == key) return known.Offered;
+        var offered = TableLayouts.Offered(agenda.Id, setUp, table, Files.Manifest);
+        _layouts = (key, offered);
+        return offered;
+    }
+
+    private (string Key, IReadOnlyList<TableLayout> Offered)? _layouts;
 
     private async Task SetLayoutAsync(ChangeEventArgs e)
     {
@@ -1223,10 +1232,13 @@ else
     }
 
     // The outline of solid terrain, for js/table.js ("x,y x,y …", mm from its centre, unturned); none for a zone.
+    // The same for every piece of a kind: written once (formatting it at each render slowed a full table).
     private static string? OutlineOf(TablePiece p, TableTerrain t) =>
         TableGeometry.IsSolid(p.Kind, p.Ref) && t.Outline is { Count: >= 3 } outline
-            ? string.Join(' ', outline.Select(q => $"{Num(q[0])},{Num(q[1])}"))
+            ? Outlines.GetOrAdd(t, _ => string.Join(' ', outline.Select(q => $"{Num(q[0])},{Num(q[1])}")))
             : null;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableTerrain, string> Outlines = new();
 
     private Task RemoveAsync(TablePiece p)
     {
