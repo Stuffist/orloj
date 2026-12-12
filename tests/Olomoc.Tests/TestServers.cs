@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Olomoc.Accounts;
+using Olomoc.Models;
 using Olomoc.Tournaments;
 using Xunit;
 
@@ -124,4 +125,37 @@ public sealed class TestServers : IAsyncDisposable
 
     public static Task<HttpResponseMessage> Login(HttpClient http, string login, string password = Password) =>
         Post(http, "/api/account/login", new LoginRequest(login, password));
+
+    // ---- Tournaments ----
+
+    public static Task<HttpResponseMessage> Organizer(HttpClient http, HttpMethod method, string url, string token, object? body = null) =>
+        Send(http, method, url, body, (TournamentHeaders.Organizer, token));
+
+    public static Task<HttpResponseMessage> AsPlayer(HttpClient http, HttpMethod method, string url, string token, object? body = null) =>
+        Send(http, method, url, body, (TournamentHeaders.Player, token));
+
+    public static async Task<TournamentCreated> CreateTournament(HttpClient http, CreateTournamentRequest request)
+    {
+        var response = await Post(http, "/api/tournaments", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await Read<TournamentCreated>(response);
+    }
+
+    /// <summary>A Maisel player registered with these cabals.</summary>
+    public static async Task<PlayerRegistered> RegisterPlayer(HttpClient http, string code, string name, params CabalExport[] cabals)
+    {
+        var response = await Post(http, $"/api/tournaments/{code}/players", new RegistrationRequest(name, "MAISEL", [.. cabals]));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await Read<PlayerRegistered>(response);
+    }
+
+    /// <summary>Registrations closed, the next round paired.</summary>
+    public static async Task StartAndPair(HttpClient http, TournamentCreated t)
+    {
+        Assert.Equal(HttpStatusCode.NoContent, (await Organizer(http, HttpMethod.Post, $"/api/tournaments/{t.Code}/start", t.OrganizerToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Organizer(http, HttpMethod.Post, $"/api/tournaments/{t.Code}/rounds", t.OrganizerToken)).StatusCode);
+    }
+
+    public static async Task<TournamentView> Tournament(HttpClient http, string code, params (string Name, string Value)[] headers) =>
+        await Read<TournamentView>(await Send(http, HttpMethod.Get, $"/api/tournaments/{code}", null, headers));
 }

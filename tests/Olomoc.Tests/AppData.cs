@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Olomoc.Models;
 using Olomoc.Services;
 
@@ -12,6 +13,18 @@ public sealed class AppData
 {
     public static string Root { get; } = FindRoot();
     public static string WwwRoot => Path.Combine(Root, "src", "Olomoc.Shared", "wwwroot");
+
+    /// <summary>A JSON file of WwwRoot.</summary>
+    public static JsonElement Json(params string[] path) => JsonDocument.Parse(File.ReadAllText(Path.Combine([WwwRoot, .. path]))).RootElement;
+
+    /// <summary>The site's languages (i18n/languages.json).</summary>
+    public static IEnumerable<string> Languages => Json("i18n", "languages.json").EnumerateArray().Select(l => l.GetProperty("code").GetString()!);
+
+    /// <summary>The interface texts of a language.</summary>
+    public static JsonElement Ui(string language) => Json("i18n", language, "ui.json");
+
+    /// <summary>The shared instance, for the static helpers of the tests.</summary>
+    public static AppData Value => GetAsync().GetAwaiter().GetResult();
 
     private static readonly Lazy<Task<AppData>> Shared = new(CreateAsync);
     public static Task<AppData> GetAsync() => Shared.Value;

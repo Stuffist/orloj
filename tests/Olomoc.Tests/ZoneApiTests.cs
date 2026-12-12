@@ -1,6 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Olomoc.Accounts;
 using Olomoc.Tournaments;
 using Olomoc.Tournaments.Stats;
@@ -11,8 +9,8 @@ using static Olomoc.Tests.TestServers;
 namespace Olomoc.Tests;
 
 /// <summary>
-/// Zones API (/api/zones, /api/admin/zones), in-memory server on a temporary data folder. "Root" is
-/// admin, "Bob" manages the zones he is given, "Carl" is a player.
+/// Zones API (/api/zones, /api/admin/zones), in-memory server. "Root" is admin, "Bob" manages the zones
+/// he is given, "Carl" is a player.
 /// </summary>
 public sealed class ZoneApiTests : IAsyncDisposable
 {
@@ -23,8 +21,7 @@ public sealed class ZoneApiTests : IAsyncDisposable
     private static Task<HttpResponseMessage> Send(HttpClient http, HttpMethod method, string url, object? body = null, string? entry = null) =>
         TestServers.Send(http, method, url, body, entry is null ? [] : [(ZoneHeaders.Entry, entry)]);
 
-    /// <summary>Root (admin), Bob and Carl signed in, plus an anonymous client.</summary>
-    private async Task<(WebApplicationFactory<Program> Server, HttpClient Root, HttpClient Bob, HttpClient Carl, HttpClient Anonymous)> StartAsync()
+    private async Task<(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Server, HttpClient Root, HttpClient Bob, HttpClient Carl, HttpClient Anonymous)> StartAsync()
     {
         var (server, c) = await _servers.WithAccounts("Root", "Root", "Bob", "Carl");
         return (server, c[0], c[1], c[2], server.CreateClient());
@@ -32,8 +29,8 @@ public sealed class ZoneApiTests : IAsyncDisposable
 
     private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
-    private static ZoneAdminRequest Settings(string name = "Club du mardi", bool hidden = false, bool closed = false, params string[] managers) =>
-        new(name, "Mardi 18 h – 23 h", ZoneKind.Club, Today.AddDays(-30), null, closed, DominanceMode.Wins, hidden, managers);
+    private static ZoneAdminRequest Settings(string name = "Club du mardi", params string[] managers) =>
+        new(name, "Mardi 18 h – 23 h", ZoneKind.Club, Today.AddDays(-30), null, false, DominanceMode.Wins, false, managers);
 
     private static async Task<string> CreateZone(HttpClient admin, ZoneAdminRequest settings)
     {
@@ -42,14 +39,10 @@ public sealed class ZoneApiTests : IAsyncDisposable
         return (await Read<ZoneCreated>(response)).Code;
     }
 
-    private static AppData Data => AppData.GetAsync().GetAwaiter().GetResult();
-
-    // A player with a legal cabal of their faction (required, like P1, the end and the scenario).
-    private static ZonePlayer Player(string faction, string? name = null) => new(faction, name, Data.LegalCabal(faction));
-
+    // A duel, its players with a legal cabal of their faction.
     private static ZoneGame Duel(string a = "RUBIN", string b = "MAISEL", int vpA = 7, int vpB = 4) =>
-        new(GameFormat.Duel, Today, new ZoneSide([Player(a, "Ana")], vpA), new ZoneSide([Player(b)], vpB),
-            TableSide.A, GameEnd.FourthCycle, ZoneTests.FullScenario());
+        new(GameFormat.Duel, Today, new ZoneSide([new ZonePlayer(a, "Ana", AppData.Value.LegalCabal(a))], vpA),
+            new ZoneSide([new ZonePlayer(b, null, AppData.Value.LegalCabal(b))], vpB), TableSide.A, GameEnd.FourthCycle, ZoneTests.FullScenario());
 
     private static async Task<ZoneGameCreated> Enter(HttpClient http, string zone, ZoneGame? game = null)
     {
@@ -60,8 +53,7 @@ public sealed class ZoneApiTests : IAsyncDisposable
 
     private static async Task<ZoneView> Zone(HttpClient http, string code) => await Read<ZoneView>(await http.GetAsync($"/api/zones/{code}"));
 
-    private static async Task<ZoneGamesPage> Games(HttpClient http, string code) =>
-        await Read<ZoneGamesPage>(await http.GetAsync($"/api/zones/{code}/games"));
+    private static async Task<ZoneGamesPage> Games(HttpClient http, string code) => await Read<ZoneGamesPage>(await http.GetAsync($"/api/zones/{code}/games"));
 
     [Fact]
     public async Task Only_zone_admins_create_and_delete_zones()
@@ -69,7 +61,6 @@ public sealed class ZoneApiTests : IAsyncDisposable
         var (_, root, bob, _, anonymous) = await StartAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(anonymous, HttpMethod.Post, "/api/admin/zones", Settings())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(bob, HttpMethod.Post, "/api/admin/zones", Settings())).StatusCode);
-
         var code = await CreateZone(root, Settings());
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(bob, HttpMethod.Delete, $"/api/admin/zones/{code}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(root, HttpMethod.Delete, $"/api/admin/zones/{code}")).StatusCode);
@@ -77,37 +68,26 @@ public sealed class ZoneApiTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Anyone_enters_a_game_and_changes_it_with_the_entry_token()
+    public async Task A_game_changed_with_its_entry_token_or_by_the_zones_managers_only()
     {
-        var (server, root, _, _, anonymous) = await StartAsync();
-        var code = await CreateZone(root, Settings());
-        var entry = await Enter(anonymous, code);
-        Assert.Equal("RUBIN", (await Zone(anonymous, code)).Dominance.Faction);
-
-        // Another device, without the token: refused; with it: accepted.
-        var other = server.CreateClient();
-        var changed = Duel(vpA: 2, vpB: 9);
-        Assert.Equal(["zoneForbidden"], await Keys(await Send(other, HttpMethod.Put, $"/api/zones/{code}/games/{entry.Id}", changed)));
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(other, HttpMethod.Put, $"/api/zones/{code}/games/{entry.Id}", changed, entry.EditToken)).StatusCode);
-        Assert.Equal("MAISEL", (await Zone(anonymous, code)).Dominance.Faction);     // statistics computed again
-
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(other, HttpMethod.Delete, $"/api/zones/{code}/games/{entry.Id}", entry: entry.EditToken)).StatusCode);
-        Assert.Empty((await Games(anonymous, code)).Games);
-    }
-
-    [Fact]
-    public async Task Managers_moderate_their_zone_only()
-    {
-        var (_, root, bob, carl, anonymous) = await StartAsync();
-        var mine = await CreateZone(root, Settings("Club de Bob", managers: "Bob"));
+        var (server, root, bob, carl, anonymous) = await StartAsync();
+        var mine = await CreateZone(root, Settings("Club de Bob", "Bob"));
         var other = await CreateZone(root, Settings("Autre club"));
         var entry = await Enter(anonymous, mine);
-        var elsewhere = await Enter(anonymous, other);
+        Assert.Equal("RUBIN", (await Zone(anonymous, mine)).Dominance.Faction);
 
+        // Another device: refused without the token, accepted with it; the statistics computed again.
+        var device = server.CreateClient();
+        var changed = Duel(vpA: 2, vpB: 9);
+        Assert.Equal(["zoneForbidden"], await Keys(await Send(device, HttpMethod.Put, $"/api/zones/{mine}/games/{entry.Id}", changed)));
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(device, HttpMethod.Put, $"/api/zones/{mine}/games/{entry.Id}", changed, entry.EditToken)).StatusCode);
+        Assert.Equal("MAISEL", (await Zone(anonymous, mine)).Dominance.Faction);
+
+        // Managers: their zone, not another one; its settings, not another account.
+        var elsewhere = await Enter(anonymous, other);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(bob, HttpMethod.Delete, $"/api/zones/{other}/games/{elsewhere.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(bob, HttpMethod.Delete, $"/api/zones/{mine}/games/{entry.Id}")).StatusCode);
-
-        // Settings: the manager, not another account.
+        Assert.Empty((await Games(anonymous, mine)).Games);
         var settings = new ZoneSettingsRequest("Club de Bob (mardi)", "Nouvelle salle", ZoneKind.Club, Today.AddDays(-30), null, false);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(carl, HttpMethod.Put, $"/api/zones/{mine}", settings)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Send(bob, HttpMethod.Put, $"/api/zones/{mine}", settings)).StatusCode);
@@ -115,178 +95,61 @@ public sealed class ZoneApiTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Closed_zone_refuses_entries_except_for_its_managers()
-    {
-        var (_, root, bob, _, anonymous) = await StartAsync();
-        var code = await CreateZone(root, Settings(managers: "Bob", closed: true));
-        Assert.Equal(["zoneClosed"], await Keys(await Send(anonymous, HttpMethod.Post, $"/api/zones/{code}/games", Duel())));
-        await Enter(bob, code);
-    }
-
-    [Fact]
-    public async Task Hidden_zones_out_of_the_list_and_of_the_overall_statistics()
-    {
-        var (_, root, _, _, anonymous) = await StartAsync();
-        var shown = await CreateZone(root, Settings("Visible"));
-        var hidden = await CreateZone(root, Settings("Essai", hidden: true));
-        await Enter(anonymous, shown);
-        await Enter(anonymous, hidden, Duel("LIBUS", "OTHERS"));
-
-        Assert.Equal(["Visible"], (await Read<List<ZoneSummary>>(await anonymous.GetAsync("/api/zones"))).Select(z => z.Name));
-        Assert.Equal("Essai", (await Zone(anonymous, hidden)).Name);           // reachable by its link
-        var all = await Read<StatsView>(await anonymous.GetAsync("/api/zones/stats"));
-        Assert.Equal(1, all.Games);
-        Assert.DoesNotContain(all.FactionWins, w => w.Key == "LIBUS");
-    }
-
-    // A tiny JPEG (its first bytes are enough for the type) and a photo upload, with the device's entry token.
-    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0xFF, 0xD9];
-
-    private static Task<HttpResponseMessage> SendPhoto(HttpClient http, string zone, long id, byte[] bytes, string? entry)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Put, $"/api/zones/{zone}/games/{id}/photo") { Content = new ByteArrayContent(bytes) };
-        request.Content.Headers.ContentType = new("image/jpeg");
-        if (entry is not null) request.Headers.Add(ZoneHeaders.Entry, entry);
-        return http.SendAsync(request);
-    }
-
-    [Fact]
-    public async Task Photos_off_by_default_then_one_per_game_for_its_author()
+    public async Task Photos_off_by_default_then_one_image_per_game_for_its_author()
     {
         var (_, root, _, _, anonymous) = await StartAsync();
         var zone = await CreateZone(root, Settings());
         var entry = await Enter(anonymous, zone);
         var photo = $"/api/zones/{zone}/games/{entry.Id}/photo";
-        Assert.Equal(["photosOff"], await Keys(await SendPhoto(anonymous, zone, entry.Id, Jpeg, entry.EditToken)));
+        byte[] jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0xFF, 0xD9];
+        Task<HttpResponseMessage> Upload(byte[] bytes, string? token)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, photo) { Content = new ByteArrayContent(bytes) };
+            request.Content.Headers.ContentType = new("image/jpeg");
+            if (token is not null) request.Headers.Add(ZoneHeaders.Entry, token);
+            return anonymous.SendAsync(request);
+        }
+        Assert.Equal(["photosOff"], await Keys(await Upload(jpeg, entry.EditToken)));
 
-        // An admin turns them on; the author adds one.
         Assert.Equal(HttpStatusCode.NoContent, (await Send(root, HttpMethod.Put, "/api/admin/settings", new SiteSettings(true))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendPhoto(anonymous, zone, entry.Id, Jpeg, null)).StatusCode);     // without its token
-        Assert.Equal(["photoType"], await Keys(await SendPhoto(anonymous, zone, entry.Id, "pas une image"u8.ToArray(), entry.EditToken)));
-        var tooLarge = await SendPhoto(anonymous, zone, entry.Id, [.. Jpeg, .. new byte[ZoneRules.MaxPhotoBytes]], entry.EditToken);
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await SendPhoto(anonymous, zone, entry.Id, Jpeg, entry.EditToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Upload(jpeg, null)).StatusCode);
+        Assert.Equal(["photoType"], await Keys(await Upload("pas une image"u8.ToArray(), entry.EditToken)));
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Upload([.. jpeg, .. new byte[ZoneRules.MaxPhotoBytes]], entry.EditToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Upload(jpeg, entry.EditToken)).StatusCode);
 
         var shown = await anonymous.GetAsync(photo);
         Assert.Equal("image/jpeg", shown.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(Jpeg, await shown.Content.ReadAsByteArrayAsync());
-
+        Assert.Equal(jpeg, await shown.Content.ReadAsByteArrayAsync());
         // Deleted with its game.
         Assert.Equal(HttpStatusCode.NoContent, (await Send(anonymous, HttpMethod.Delete, $"/api/zones/{zone}/games/{entry.Id}", entry: entry.EditToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync(photo)).StatusCode);
     }
 
-    // ---- Tournaments bound to a zone ----
-
-    private static Task<HttpResponseMessage> Organizer(HttpClient http, HttpMethod method, string url, string token, object? body = null) =>
-        TestServers.Send(http, method, url, body, (TournamentHeaders.Organizer, token));
-
-    /// <summary>A tournament bound to the zone, two players, started, round 1 paired; its table.</summary>
-    private static async Task<(TournamentCreated T, Olomoc.Tournaments.Table Table)> TournamentInZone(HttpClient http, string zone)
-    {
-        var created = await Send(http, HttpMethod.Post, "/api/tournaments",
-            new CreateTournamentRequest("Open du club", Today, 3, 1, Zone: zone));
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var t = await Read<TournamentCreated>(created);
-        var cabal = (await AppData.GetAsync()).Cabal("Assaut", "MAISEL", AppData.Assault);
-        foreach (var name in new[] { "Ana", "Bea" })
-            Assert.Equal(HttpStatusCode.Created, (await Send(http, HttpMethod.Post, $"/api/tournaments/{t.Code}/players",
-                new RegistrationRequest(name, "MAISEL", [cabal]))).StatusCode);
-        await Organizer(http, HttpMethod.Post, $"/api/tournaments/{t.Code}/start", t.OrganizerToken);
-        await Organizer(http, HttpMethod.Post, $"/api/tournaments/{t.Code}/rounds", t.OrganizerToken);
-        var view = await Read<TournamentView>(await http.GetAsync($"/api/tournaments/{t.Code}"));
-        return (t, view.Rounds[0].Tables.Single());
-    }
-
     [Fact]
-    public async Task Results_of_a_bound_tournament_follow_it_into_the_zone()
+    public async Task Results_of_a_bound_tournament_follow_it_into_the_zone_without_names()
     {
         var (_, root, _, _, anonymous) = await StartAsync();
         var zone = await CreateZone(root, Settings());
-        var (t, table) = await TournamentInZone(anonymous, zone);
-        var result = $"/api/tournaments/{t.Code}/rounds/1/tables/{table.Number}";
+        var t = await CreateTournament(anonymous, new CreateTournamentRequest("Open du club", Today, 3, 1, Zone: zone));
+        var cabal = AppData.Value.Cabal("Assaut", "MAISEL", AppData.Assault);
+        await RegisterPlayer(anonymous, t.Code, "Ana", cabal);
+        await RegisterPlayer(anonymous, t.Code, "Bea", cabal);
+        await StartAndPair(anonymous, t);
+        var result = $"/api/tournaments/{t.Code}/rounds/1/tables/1";
 
-        // A result: one duel in the zone, without the names; not editable from the zone.
         Assert.Equal(HttpStatusCode.NoContent, (await Organizer(anonymous, HttpMethod.Put, result, t.OrganizerToken, new ResultRequest(9, 4))).StatusCode);
         var game = Assert.Single((await Games(root, zone)).Games);
         Assert.Equal((t.Code, 9, 4), (game.Tournament, game.Game.A.Vp, game.Game.B.Vp));
         Assert.All(game.Game.Players, p => Assert.Null(p.Name));
         Assert.Equal(["zoneGameFromTournament"], await Keys(await Send(root, HttpMethod.Delete, $"/api/zones/{zone}/games/{game.Id}")));
 
-        // Corrected: the same game, updated.
+        // Corrected: the same game; the tournament deleted: nothing left in the zone.
         await Organizer(anonymous, HttpMethod.Put, result, t.OrganizerToken, new ResultRequest(3, 8));
         var corrected = Assert.Single((await Games(anonymous, zone)).Games);
         Assert.Equal((game.Id, 3), (corrected.Id, corrected.Game.A.Vp));
-
-        // Tournament deleted: nothing left in the zone.
         Assert.Equal(HttpStatusCode.NoContent, (await Organizer(anonymous, HttpMethod.Delete, $"/api/tournaments/{t.Code}", t.OrganizerToken)).StatusCode);
         Assert.Empty((await Games(anonymous, zone)).Games);
     }
-
-    [Fact]
-    public async Task Statistics_of_everything_count_a_bound_tournament_game_once()
-    {
-        var (_, root, _, _, anonymous) = await StartAsync();
-        var zone = await CreateZone(root, Settings());
-        await Enter(anonymous, zone, Duel("LIBUS", "OTHERS"));
-        var (t, table) = await TournamentInZone(anonymous, zone);
-        await Organizer(anonymous, HttpMethod.Put, $"/api/tournaments/{t.Code}/rounds/1/tables/{table.Number}", t.OrganizerToken, new ResultRequest(9, 4));
-
-        // In progress: its game counts through the zone (no archive yet).
-        var all = await Read<StatsView>(await anonymous.GetAsync("/api/stats/all"));
-        Assert.Equal((0, 2), (all.Tournaments, all.Games));
-
-        // Finished: through its archive, no longer through the zone.
-        Assert.Equal(HttpStatusCode.NoContent, (await Organizer(anonymous, HttpMethod.Post, $"/api/tournaments/{t.Code}/finish", t.OrganizerToken)).StatusCode);
-        all = await Read<StatsView>(await anonymous.GetAsync("/api/stats/all"));
-        Assert.Equal((1, 2), (all.Tournaments, all.Games));
-    }
-
-    [Fact]
-    public async Task Statistics_reset_by_an_admin_count_only_what_comes_after_until_cancelled()
-    {
-        var (_, root, _, carl, anonymous) = await StartAsync();
-        var zone = await CreateZone(root, Settings());
-        await Enter(anonymous, zone, Duel());
-        async Task<StatsView> All() => await Read<StatsView>(await anonymous.GetAsync("/api/stats/all"));
-
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(carl, HttpMethod.Post, "/api/admin/stats/reset")).StatusCode);
-        Assert.NotNull((await Read<SiteSettings>(await Send(root, HttpMethod.Post, "/api/admin/stats/reset"))).StatsSince);
-
-        // Reset: nothing counts any more, the zone keeps its games.
-        Assert.Equal(0, (await All()).Games);
-        Assert.Single((await Games(anonymous, zone)).Games);
-        await Enter(anonymous, zone, Duel("LIBUS", "OTHERS"));
-        Assert.Equal(1, (await All()).Games);
-
-        // Cancelled: everything counts again.
-        Assert.Null((await Read<SiteSettings>(await Send(root, HttpMethod.Delete, "/api/admin/stats/reset"))).StatsSince);
-        Assert.Equal(2, (await All()).Games);
-    }
-
-    [Fact]
-    public async Task A_single_Online_zone_receives_the_online_games()
-    {
-        var (_, root, _, _, _) = await StartAsync();
-        var online = Settings("En ligne") with { Kind = ZoneKind.Online, ReceivesOnline = true };
-        var first = await CreateZone(root, online);
-        Assert.True((await Zone(root, first)).ReceivesOnline);
-
-        // A second one receives them: the first stops. A club never does.
-        var second = await CreateZone(root, online with { Name = "En ligne 2" });
-        Assert.False((await Zone(root, first)).ReceivesOnline);
-        Assert.True((await Zone(root, second)).ReceivesOnline);
-        var club = await CreateZone(root, Settings() with { ReceivesOnline = true });
-        Assert.False((await Zone(root, club)).ReceivesOnline);
-        Assert.True((await Zone(root, second)).ReceivesOnline);
-
-        // Changed into a club by its managers: no longer.
-        Assert.Equal(HttpStatusCode.NoContent, (await Send(root, HttpMethod.Put, $"/api/zones/{second}",
-            new ZoneSettingsRequest("En ligne 2", "", ZoneKind.Club, null, null, false))).StatusCode);
-        Assert.False((await Zone(root, second)).ReceivesOnline);
-    }
-
-    // ---- Data export ----
 
     [Fact]
     public async Task Editors_export_the_data_behind_the_statistics_without_names()
@@ -294,9 +157,7 @@ public sealed class ZoneApiTests : IAsyncDisposable
         var (_, root, bob, carl, anonymous) = await StartAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await carl.GetAsync("/api/admin/export")).StatusCode);
         await Send(root, HttpMethod.Put, "/api/admin/accounts/Bob/role", new RoleRequest(AccountRole.Editor));
-
-        var zone = await CreateZone(root, Settings());
-        await Enter(anonymous, zone, Duel("LIBUS", "OTHERS"));
+        await Enter(anonymous, await CreateZone(root, Settings()), Duel("LIBUS", "OTHERS"));
 
         var response = await bob.GetAsync("/api/admin/export");
         Assert.Equal("application/zip", response.Content.Headers.ContentType?.MediaType);

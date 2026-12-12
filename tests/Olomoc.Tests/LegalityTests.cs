@@ -4,11 +4,11 @@ using Xunit;
 
 namespace Olomoc.Tests;
 
-/// <summary>Cabal composition (rulebook p.32) and rules carried by the cards (buildRules).</summary>
+/// <summary>Cabal composition (rulebook p.32), rules carried by the cards (buildRules), choices offered, search.</summary>
 public class LegalityTests
 {
     // Fictitious Coordination card carrying the ALL_MINISTRIES rule: no card of the catalog carries
-    // it (Passe-droit du Census lost it), but the editor can give it to a card.
+    // it, but the editor can give it to a card.
     private const string AllMinistries = "(Tous les Ministères)";
     private static readonly Equipment AllMinistriesCard = new()
     {
@@ -19,14 +19,13 @@ public class LegalityTests
         Published = true
     };
 
-    // Slots in the order rank 1, rank 2, rank 3: (cog id, equipment/boon name).
-    private static async Task<LegalityResult> Check(string faction, params (string Cog, string Equipment)[] slots)
-    {
-        var d = await AppData.GetAsync();
-        return d.Catalog.CheckLegality(faction,
-            slots.Select(s => (Cog?)d.Cog(s.Cog)).ToArray(),
-            slots.Select(s => (Equipment?)(s.Equipment == AllMinistries ? AllMinistriesCard : d.Equipment(s.Equipment))).ToArray());
-    }
+    private static AppData D => AppData.Value;
+
+    // Slots: (cog id, equipment/boon id).
+    private static LegalityResult Check(string faction, params (string Cog, string Equipment)[] slots) =>
+        D.Catalog.CheckLegality(faction,
+            slots.Select(s => (Cog?)D.Cog(s.Cog)).ToArray(),
+            slots.Select(s => (Equipment?)(s.Equipment == AllMinistries ? AllMinistriesCard : D.Equipment(s.Equipment))).ToArray());
 
     private static void AssertLegal(LegalityResult r) =>
         Assert.True(r.IsLegal, "illegal: " + string.Join(" | ", r.Issues.Select(i => i.Key)));
@@ -37,116 +36,95 @@ public class LegalityTests
         return Assert.Single(r.Issues, i => i.Key == key);
     }
 
-    private static async Task<(AppData D, Cog?[] Cogs)> Cogs(params string?[] ids)
+    private static Cog?[] Cogs(params string?[] ids) => ids.Select(id => id is null ? null : (Cog?)D.Cog(id)).ToArray();
+
+    [Fact]
+    public void Three_cogs_or_two_of_different_ranks_each_equipped()
     {
-        var d = await AppData.GetAsync();
-        return (d, ids.Select(id => id is null ? null : (Cog?)d.Cog(id)).ToArray());
-    }
-
-    // ---- Composition ----
-
-    [Fact]
-    public async Task Harmonium_allows_a_cog_of_the_Axis() =>
-        AssertLegal(await Check("MAISEL", ("3R06", "E03" /* Phéromones */), ("2R08", "D01" /* Carapace */), ("1R01", "E11" /* Harmonium */)));
-
-    [Fact]
-    public async Task Two_equipped_cogs_of_different_ranks_are_legal() =>
-        AssertLegal(await Check("MAISEL", ("3R06", "E03" /* Phéromones */), ("1R01", "E08" /* Lumen */)));
-
-    [Fact]
-    public async Task Two_cogs_need_their_equipment()
-    {
-        var (d, cogs) = await Cogs("3R06", "1R01");
-        AssertIssue(d.Catalog.CheckLegality("MAISEL", cogs, new Equipment?[] { d.Equipment("E03"), null }), "unequipped");
+        AssertLegal(Check("MAISEL", ("3R06", "E03" /* Phéromones */), ("2R11", "E07" /* Ration */), ("1R01", "E08" /* Lumen */)));
+        AssertLegal(Check("MAISEL", ("3R06", "E03"), ("1R01", "E08")));
+        AssertIssue(Check("MAISEL", ("3R06", "E03")), "composition");
+        AssertIssue(D.Catalog.CheckLegality("MAISEL", Cogs("3R06", "1R01"), [D.Equipment("E03"), null]), "unequipped");
     }
 
     [Fact]
-    public async Task One_cog_is_not_a_cabal() =>
-        AssertIssue(await Check("MAISEL", ("3R06", "E03" /* Phéromones */)), "composition");
-
-    [Fact]
-    public async Task Without_Harmonium_the_Axis_cog_is_out_of_faction()
+    public void Recruitment_cards_Harmonium_Asservisseur_and_all_Ministries()
     {
-        var issue = AssertIssue(await Check("MAISEL", ("3R06", "E03" /* Phéromones */), ("2R08", "D01" /* Carapace */), ("1R01", "E08" /* Lumen */)), "outsideFaction");
-        Assert.Equal(new[] { "2R08" }, issue.Args[1].Values);
+        // Harmonium: a cog of the Axis; without it, out of faction.
+        AssertLegal(Check("MAISEL", ("3R06", "E03"), ("2R08", "D01" /* Carapace */), ("1R01", "E11" /* Harmonium */)));
+        Assert.Equal(new[] { "2R08" }, AssertIssue(Check("MAISEL", ("3R06", "E03"), ("2R08", "D01"), ("1R01", "E08")), "outsideFaction").Args[1].Values);
+
+        // Asservisseur mental: carried by the cog it recruits, not by another.
+        AssertLegal(Check("OTHERS", ("3R17", "E26" /* Dose de Mélisse */), ("2R02", "E13" /* Asservisseur mental */), ("1R09", "D01")));
+        Assert.Equal(new[] { "2R02" }, AssertIssue(Check("OTHERS", ("3R17", "E26"), ("2R02", "D01"), ("1R09", "E13")), "outsideFaction").Args[1].Values);
+
+        // All the Ministries: the Fringe available.
+        AssertLegal(Check("MAISEL", ("3R06", "E26"), ("2R04", "E03"), ("1R01", AllMinistries)));
+        AssertIssue(Check("MAISEL", ("3R06", "E26"), ("2R04", "E03"), ("1R01", "E08")), "ministryAbsent");
     }
 
     [Fact]
-    public async Task Asservisseur_carried_by_another_does_not_cover()
+    public void Choices_offered_by_the_recruitment_rules()
     {
-        AssertLegal(await Check("OTHERS", ("3R17", "E26" /* Dose de Mélisse */), ("2R02", "E13" /* Asservisseur mental */), ("1R09", "D01" /* Carapace */)));
-        var issue = AssertIssue(await Check("OTHERS", ("3R17", "E26" /* Dose de Mélisse */), ("2R02", "D01" /* Carapace */), ("1R09", "E13" /* Asservisseur mental */)), "outsideFaction");
-        Assert.Equal(new[] { "2R02" }, issue.Args[1].Values);
+        var c = D.Catalog;
+        Assert.Contains(c.AvailableCogs(2, "MAISEL", null, CogQuery.Empty), x => x.Id == "2R08");
+        Assert.Equal("Harmonium", D.L.ReferenceName(c.RecruitVia(D.Cog("2R08"), "MAISEL")!));
+        Assert.Equal(c.Catalog.Cogs.Count(x => x.Rank == 2), c.AvailableCogs(2, "OTHERS", null, CogQuery.Empty).Count);
+        foreach (var cog in c.Catalog.Cogs)
+            Assert.Equal(c.AllFactions.Where(f => c.Fits(cog, f.Code)).Select(f => f.Code), c.FactionsOf(cog).Select(f => f.Faction));
+
+        // Factions still possible: two Axis cogs, a single Harmonium.
+        Assert.Equal(["URKARAS"], c.CompatibleFactions([null, null, D.Cog("1R16")]));
+        Assert.DoesNotContain("MAISEL", c.CompatibleFactions(Cogs("3R07", "2R08", null)));
+        Assert.Contains("OTHERS", c.CompatibleFactions(Cogs("3R07", "2R08", null)));
+
+        // Equipment: of their Ministries (Harmony, Effort) and the faction; not Security, the Axis or another faction.
+        var equipable = c.EquipableByCabal(Cogs("3R06", "2R11", null), new Equipment?[3], "MAISEL")!;
+        Assert.All(new[] { "E03", "E07", "E11" }, id => Assert.Contains(id, equipable));
+        Assert.All(new[] { "E08", "D01", "E13" }, id => Assert.DoesNotContain(id, equipable));
     }
 
     [Fact]
-    public async Task All_ministries_makes_the_Fringe_available()
+    public void Conflicting_choices_greyed_out_swapped_or_equipped_automatically()
     {
-        AssertLegal(await Check("MAISEL", ("3R06", "E26" /* Dose de Mélisse */), ("2R04", "E03" /* Phéromones */), ("1R01", AllMinistries)));
-        AssertIssue(await Check("MAISEL", ("3R06", "E26" /* Dose de Mélisse */), ("2R04", "E03" /* Phéromones */), ("1R01", "E08" /* Lumen */)), "ministryAbsent");
-    }
+        var c = D.Catalog;
+        // Harmonium already used (by 3R07, of the Axis): another Axis cog greyed out, displacing it.
+        var axis = Cogs("3R07", null, "1R01");
+        Assert.False(c.CanJoin(1, D.Cog("2R08"), axis, "MAISEL"));
+        Assert.True(c.CanJoin(1, D.Cog("2R11"), axis, "MAISEL"));
+        Assert.Equal(new[] { 0 }, c.CogConflict(1, D.Cog("2R08"), axis, "MAISEL")?.Displaced);
 
-    // ---- Availability ----
+        // The card recruiting a cog equipped with it, unless already there.
+        var maisel = Cogs(null, "2R08", "1R01");
+        Assert.Equal("Harmonium", D.L.ReferenceName(c.RecruitCard(1, maisel, new Equipment?[3], "MAISEL")!));
+        Assert.Null(c.RecruitCard(1, maisel, [null, null, D.Equipment("E11")], "MAISEL"));
 
-    [Fact]
-    public async Task Lists_offered_according_to_the_recruitment_rules()
-    {
-        var d = await AppData.GetAsync();
-        Assert.Contains(d.Catalog.AvailableCogs(2, "MAISEL", null, CogQuery.Empty), c => c.Id == "2R08");
-        Assert.Equal("Harmonium", d.L.ReferenceName(d.Catalog.RecruitVia(d.Cog("2R08"), "MAISEL")!));
-        Assert.Equal(d.Catalog.Catalog.Cogs.Count(c => c.Rank == 2), d.Catalog.AvailableCogs(2, "OTHERS", null, CogQuery.Empty).Count);
-    }
-
-    [Fact]
-    public async Task Factions_compatible_with_the_cogs_already_chosen()
-    {
-        var d = await AppData.GetAsync();
-        Assert.Equal(["URKARAS"], d.Catalog.CompatibleFactions([null, null, d.Cog("1R16")]));
-        var (_, cogs) = await Cogs("3R07", "2R08", null);                // two Axis cogs, a single Harmonium possible
-        Assert.DoesNotContain("MAISEL", d.Catalog.CompatibleFactions(cogs));
-        Assert.Contains("OTHERS", d.Catalog.CompatibleFactions(cogs));
-    }
-
-    [Fact]
-    public async Task Factions_of_a_cog_consistent_with_Fits()
-    {
-        var d = await AppData.GetAsync();
-        foreach (var cog in d.Catalog.Catalog.Cogs)
-            Assert.Equal(d.Catalog.AllFactions.Where(f => d.Catalog.Fits(cog, f.Code)).Select(f => f.Code),
-                         d.Catalog.FactionsOf(cog).Select(f => f.Faction));
-    }
-
-    // ---- Greyed-out choices and swaps ----
-
-    [Fact]
-    public async Task Harmonium_already_used_greys_out_another_Axis_cog()
-    {
-        var (d, cogs) = await Cogs("3R07", null, "1R01");                // Axis, out of faction: through Harmonium
-        Assert.False(d.Catalog.CanJoin(1, d.Cog("2R08"), cogs, "MAISEL"));
-        Assert.True(d.Catalog.CanJoin(1, d.Cog("2R11"), cogs, "MAISEL"));   // member of Maisel
-        Assert.Equal(new[] { 0 }, d.Catalog.CogConflict(1, d.Cog("2R08"), cogs, "MAISEL")?.Displaced);
-    }
-
-    [Fact]
-    public async Task Recruitment_card_equipped_automatically()
-    {
-        var d = await AppData.GetAsync();
-        var maisel = new Cog?[] { null, d.Cog("2R08"), d.Cog("1R01") };
-        Assert.Equal("Harmonium", d.L.ReferenceName(d.Catalog.RecruitCard(1, maisel, new Equipment?[3], "MAISEL")!));
-        Assert.Null(d.Catalog.RecruitCard(1, maisel, new Equipment?[] { null, null, d.Equipment("E11" /* Harmonium */) }, "MAISEL"));
-    }
-
-    [Fact]
-    public async Task Equipment_already_carried_or_Ministry_already_used_swapped()
-    {
-        var (d, cogs) = await Cogs("3R06", "2R11", "1R01");                // Harmony, Effort, Security
-        var equipment = new Equipment?[] { d.Equipment("E03" /* Phéromones */), null, null };
-        var duplicate = d.Catalog.EquipmentConflict(1, d.Equipment("E03" /* Phéromones */), cogs, equipment);
+        // Equipment already carried, or its Ministry already used: taken from the other cog.
+        var cogs = Cogs("3R06", "2R11", "1R01");                                        // Harmony, Effort, Security
+        Equipment?[] equipment = [D.Equipment("E03"), null, null];
+        var duplicate = c.EquipmentConflict(1, D.Equipment("E03"), cogs, equipment);
         Assert.Equal("equipment.swap.duplicate", duplicate?.Reason);
-        Assert.Equal(new[] { 0 }, duplicate!.Displaced);                                             // removed from Bohdan Gross
-        var ministry = d.Catalog.EquipmentConflict(1, d.Equipment("E21" /* Collier de dévotion */), cogs, equipment);
+        Assert.Equal(new[] { 0 }, duplicate!.Displaced);
+        var ministry = c.EquipmentConflict(1, D.Equipment("E21" /* Collier de dévotion */), cogs, equipment);
         Assert.Equal("equipment.swap.ministry", ministry?.Reason);
         Assert.Equal(new[] { 0 }, ministry!.Displaced);
-        Assert.Null(d.Catalog.EquipmentConflict(1, d.Equipment("E07" /* Ration */), cogs, equipment));      // Effort: its own
+        Assert.Null(c.EquipmentConflict(1, D.Equipment("E07"), cogs, equipment));
+    }
+
+    [Fact]
+    public void Search_free_words_and_stat_conditions_in_every_language()
+    {
+        string Parsed(string input)
+        {
+            var q = CogQuery.Parse(input, D.L.StatKeywords());
+            return string.Join(" ", q.Conditions.Select(c => $"{c.Stat}{c.Op}{c.Value}")) + " | " + string.Join(",", q.Words);
+        }
+        Assert.Equal("Ranged>4 Dodge<=3 | kantor", Parsed("kantor tir>4 esq<=3"));
+        Assert.Equal("Ranged>4 Dodge<=3 | ", Parsed("rng>4 dod<=3"));             // English keywords
+        Assert.Equal("Dodge<3 | petra,garde", Parsed("Pétra GARDE tir> esq<3"));   // accents, case, a condition being typed
+
+        var q = CogQuery.Parse("tir>4 esq<=3", D.L.StatKeywords());
+        Assert.Equal(D.Catalog.Catalog.Cogs.Count(c => c.Stats.Ranged > 4 && c.Stats.Dodge <= 3),
+            Enumerable.Range(1, 3).Sum(rank => D.Catalog.AvailableCogs(rank, null, null, q).Count));
     }
 }

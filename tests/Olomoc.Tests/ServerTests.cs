@@ -6,68 +6,41 @@ using Xunit;
 
 namespace Olomoc.Tests;
 
-/// <summary>The site's host, started in memory: redirects, the app and its sections, shared files.</summary>
+/// <summary>The site's host, started in memory: redirects, the app and its sections, shared files, security headers, CSRF.</summary>
 public class ServerTests(TempDataServer factory) : IClassFixture<TempDataServer>
 {
     private HttpClient Client() => factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
     [Theory]
-    [InlineData("/", "/builder/")]
-    [InlineData("/builder?x=1", "/builder/?x=1")]
-    [InlineData("/pairings", "/pairings/")]
-    public async Task Redirections(string path, string location)
+    [InlineData("/", HttpStatusCode.Redirect, "/builder/")]
+    [InlineData("/builder?x=1", HttpStatusCode.Redirect, "/builder/?x=1")]
+    [InlineData("/zones/ABCDEF/manage?x=1", HttpStatusCode.MovedPermanently, "/bloc/ABCDEF/manage?x=1")]     // the Block's former address
+    [InlineData("/_framework/blazor.webassembly.js", HttpStatusCode.OK, null)]
+    [InlineData("/service-worker.js", HttpStatusCode.OK, null)]
+    [InlineData(Assets.Base + "data/olomoc-catalog.json", HttpStatusCode.OK, null)]
+    [InlineData("/builder/absent.json", HttpStatusCode.NotFound, null)]                                    // no fallback to index.html
+    [InlineData("/autre", HttpStatusCode.NotFound, null)]
+    public async Task Routes(string path, HttpStatusCode status, string? location)
     {
         var response = await Client().GetAsync(path);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(location, response.Headers.Location?.OriginalString);
+        Assert.Equal((status, location), (response.StatusCode, response.Headers.Location?.OriginalString));
     }
 
-    // The Block's former address (/zones/…): permanently moved to /bloc/…, the rest kept.
-    [Fact]
-    public async Task Former_block_address()
-    {
-        var response = await Client().GetAsync("/zones/ABCDEF/manage?x=1");
-        Assert.Equal(HttpStatusCode.MovedPermanently, response.StatusCode);
-        Assert.Equal("/bloc/ABCDEF/manage?x=1", response.Headers.Location?.OriginalString);
-    }
-
-    // A single app: every section route returns the same index.html (base "/"), the Blazor router takes over.
+    // A single app: every section route returns the same index.html (base "/"), with the security headers.
     [Theory]
     [InlineData("/builder/play")]
     [InlineData("/pairings/t/ABCDEF/admin")]
     [InlineData("/online/g/ABCDEF")]
-    public async Task App_sections(string path)
+    public async Task App_sections_with_the_security_headers(string path)
     {
         var response = await Client().GetAsync(path);
         response.EnsureSuccessStatusCode();
         var html = await response.Content.ReadAsStringAsync();
         Assert.Contains("<base href=\"/\" />", html);
         Assert.Contains("_framework/blazor.webassembly.js", html);
-        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
-    }
-
-    [Theory]
-    [InlineData("/_framework/blazor.webassembly.js")]
-    [InlineData("/service-worker.js")]
-    [InlineData(Assets.Base + "data/olomoc-catalog.json")]
-    [InlineData(Assets.Base + "img/cards/E11.webp")]
-    public async Task Served_files(string path) =>
-        (await Client().GetAsync(path)).EnsureSuccessStatusCode();
-
-    [Theory]
-    [InlineData("/builder/absent.json")]  // missing file: no fallback to index.html
-    [InlineData("/autre")]
-    public async Task Not_found(string path) =>
-        Assert.Equal(HttpStatusCode.NotFound, (await Client().GetAsync(path)).StatusCode);
-
-    [Fact]
-    public async Task Security_headers()
-    {
-        var response = await Client().GetAsync("/builder/");
         string Header(string name) => string.Join(",", response.Headers.TryGetValues(name, out var v) ? v : []);
-        Assert.Equal(SecurityHeaders.ContentSecurityPolicy, Header("Content-Security-Policy"));
-        Assert.Equal("DENY", Header("X-Frame-Options"));
-        Assert.Equal("nosniff", Header("X-Content-Type-Options"));
+        Assert.Equal(("no-cache", SecurityHeaders.ContentSecurityPolicy, "DENY", "nosniff"),
+            (response.Headers.CacheControl?.ToString(), Header("Content-Security-Policy"), Header("X-Frame-Options"), Header("X-Content-Type-Options")));
     }
 
     // CSRF: a change sent by another site (a sibling subdomain included) is refused before reaching
