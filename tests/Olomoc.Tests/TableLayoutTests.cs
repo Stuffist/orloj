@@ -38,8 +38,8 @@ public class TableLayoutTests
         {
             Assert.All(texts, ui => Assert.True(ui.TryGetProperty($"online.layout.{layout.Id}", out _), layout.Id));
             Assert.All(layout.Pieces, p => Assert.True(M.TerrainOf(p.Ref) is { } t && TableGeometry.IsSolid(PieceKind.Terrain, t.Id), p.Ref));
-            // Never counting on a contact, too fine for the eye: 2″ everywhere.
-            Assert.Empty(TableLayouts.Problems(layout, null, [], M, contacts: false));
+            // 2″ everywhere, or touching (a few pieces placed so by hand).
+            Assert.Empty(TableLayouts.Problems(layout, null, [], M));
         }
     }
 
@@ -73,8 +73,8 @@ public class TableLayoutTests
         {
             var offered = TableLayouts.Compatible(agenda, elements, M);
             Assert.True(offered.Count >= 2, $"{name}: {offered.Count}");
-            // Offered: keeping the rules, without a contact.
-            Assert.All(offered, l => Assert.Empty(TableLayouts.Problems(l, agenda, elements, M, contacts: false)));
+            // Offered: keeping the rules.
+            Assert.All(offered, l => Assert.Empty(TableLayouts.Problems(l, agenda, elements, M)));
         }
         // Two layouts at least clear of every mark: every agenda but « Sabotage ».
         var everywhere = TableLayouts.All.Where(l => Cases().Where(c => c.Agenda != TableLayouts.Sabotage).All(c => TableLayouts.Fits(l, c.Agenda, c.Elements, M))).ToList();
@@ -115,6 +115,10 @@ public class TableLayoutTests
         // A battery (moved by the players later): only room for it.
         Assert.True(TableLayouts.Fits(At(r - crate + 0.5), null, [new("battery", 0, 0)], M));
         Assert.False(TableLayouts.Fits(At(0), null, [new("battery", 0, 0)], M));
+        // A piece kept near the marks (placed by hand): closer than 2″, never over them.
+        TableLayout Near(double x) => new("t", [new("caisse-1", x, 0, NearMarks: true)]);
+        Assert.Empty(TableLayouts.Problems(Near(r - crate + 1.9), null, secret, M, contacts: false));
+        Assert.NotEmpty(TableLayouts.Problems(Near(0), null, secret, M, contacts: false));
         // The edges: 2″, or touching (not over them).
         var side = 8 - M.TerrainOf("caisse-1")!.Outline!.Max(p => p[0]) / TableManifest.MmPerInch;      // its right side on the edge
         Assert.False(TableLayouts.Fits(new("t", [new("caisse-1", 6, 0)]), null, [], M));

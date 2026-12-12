@@ -20,8 +20,12 @@ namespace Olomoc.Online;
 
 // Kept here rather than in data/olomoc-table.json, which tools/VassalImport writes again on each import.
 
-/// <summary>A piece of a layout: terrain (manifest id), centre (inches from the centre of the mat), rotation; Objective: « Sabotage »'s objective terrain.</summary>
-public sealed record LayoutPiece(string Ref, double X, double Y, int Rotation = 0, bool Objective = false);
+/// <summary>
+/// A piece of a layout: terrain (manifest id), centre (inches from the centre of the mat), rotation;
+/// Objective: « Sabotage »'s objective terrain; NearMarks: kept where it was placed by hand, a little
+/// closer than 2″ to an agenda's marker (never over it), the layout still offered with that agenda.
+/// </summary>
+public sealed record LayoutPiece(string Ref, double X, double Y, int Rotation = 0, bool Objective = false, bool NearMarks = false);
 
 /// <summary>A ready-made table (texts "online.layout.{id}").</summary>
 public sealed record TableLayout(string Id, IReadOnlyList<LayoutPiece> Pieces);
@@ -48,24 +52,25 @@ public static class TableLayouts
     // symmetric: P2 chooses their deployment edge (p.31, step 3).
     public static readonly IReadOnlyList<TableLayout> All =
     [
-        // Clear of every mark: every agenda but « Sabotage ».
+        // Clear of every mark: every agenda but « Sabotage » (the crate in the corner 1.87″ from (-5, -5), kept).
         new("esplanade",
         [
-            new("generateur-3", -1, 6.664, 90), new("bunker-2", -3.3, -1.8, 15), new("generateur", -2.2, -6.83, 135),
-            new("caisse-1", 2.2, -2.8, 150), new("bunker", 3.9, 1.7, 105), new("caisse-2", -2.2, 2.9, 135),
-            new("tonneaux-1", 1.7, -7.097, 0),
+            new("generateur-3", -1, 6.664, 90), new("bunker-2", -3.3, -1.8, 15), new("generateur", -2.465, -7.65, 90),
+            new("caisse-1", 2.2, -2.8, 150), new("bunker", 3.9, 1.661, 105), new("caisse-2", -2.2, 2.9, 135),
+            new("tonneaux-1", 2.374, -6.919, 36), new("caisse-2", -7.351, -7.304, 135, NearMarks: true),
         ]),
         new("passage",
         [
-            new("generateur", -2.4, 7.649, 90), new("bunker-2", 2.4, 7.175, 15), new("caisse-2", -3.8, -1.7, 120),
-            new("tonneaux-1b", -1.5, -5.968, 0), new("tonneaux-1", 2.2, -7.298, 90), new("caisse-2", 3.7, 1.6, 15),
+            new("generateur", -2.402, 7.65, 90), new("bunker-2", 2.402, 7.176, 15), new("caisse-2", 1.5, -7.197, 120),
+            new("tonneaux-1b", -3.472, -0.173, 0), new("tonneaux-1", -0.15, -7.299, 90), new("caisse-2", 3.773, 1.543, 15),
+            new("caisse-4", 1.673, -3.321, 61), new("caisse-1", 2.543, 2.48, 0),
         ]),
         // Clear of the rising diagonal's marks (top right, bottom left).
         new("refinery",
         [
-            new("bunker", -2, 7.097, 0), new("generateur-1", -6.454, -5.9, 120), new("cuve-4", 6.948, 5.932, 90),
-            new("caisse-4", 2.2, 6.869, 30), new("bunker-4", 3.6, 1.7, 105), new("caisse-2", -2.8, -2.1, 45),
-            new("bunker-2", -1.9, -7.267, 90), new("tonneaux-1", -3.8, 1.8, 120), new("generateur", 1.5, -6.53, 0),
+            new("bunker", -2, 7.098, 0), new("generateur-1", -6.455, -5.901, 120), new("cuve-4", 6.949, 5.933, 90),
+            new("caisse-4", 2.201, 6.87, 30), new("caisse-2", -2.799, -2.098, 45), new("bunker-2", -1.902, -7.268, 90),
+            new("tonneaux-1", -3.799, 1.799, 120), new("generateur", 1.505, -4.143, 330), new("generateur", 3.472, -1.987, 303),
         ]),
         new("tanks",
         [
@@ -239,7 +244,8 @@ public static class TableLayouts
     /// <summary>
     /// Every rule the layout breaks with the agenda's elements (empty: none), described (for the tests
     /// and the log). Without contacts: a piece touching another piece or a marker breaks the 2″ too
-    /// (the layouts here never count on such a contact, too fine for the eye; they do touch the edges).
+    /// (to check that nothing counts on a contact by mistake; the layouts here do touch the edges, and a
+    /// few pieces touch one another, placed so by hand).
     /// </summary>
     public static IReadOnlyList<string> Problems(TableLayout layout, string? agenda, IEnumerable<AgendaElement> elements, TableManifest manifest,
         bool contacts = true)
@@ -274,7 +280,8 @@ public static class TableLayouts
                 if (d < Gap - Contact && (!contacts || d > Contact || d <= 0 && Overlap(pieces[i].Outline, pieces[j].Outline)))
                     problems.Add($"{Name(pieces[i].Piece)}: {Inches(d)} from {Name(pieces[j].Piece)}");
             }
-        // From the agenda's markers (not its zones): 2″, or touching; the batteries: room.
+        // From the agenda's markers (not its zones): 2″, or touching; the batteries, and a piece kept
+        // near the marks: room.
         foreach (var e in elements.Where(e => e.Piece == PieceKind.Marker))
         {
             var (x, y) = AgendaSetups.OnMat(e);
@@ -283,7 +290,7 @@ public static class TableLayouts
             {
                 if (b.Gap(new Box(x, y, x, y)) - r >= Gap) continue;
                 var d = Distance(o, x, y) - r;
-                var bad = Later.Contains(e.Kind) ? d < 0 : d < Gap - Contact && (!contacts || d > Contact || d < -Contact);
+                var bad = Later.Contains(e.Kind) || p.NearMarks ? d < 0 : d < Gap - Contact && (!contacts || d > Contact || d < -Contact);
                 if (bad) problems.Add($"{Name(p)}: {Inches(Math.Max(d, 0))} from {e.Kind} ({e.X.ToString(CultureInfo.InvariantCulture)}, {e.Y.ToString(CultureInfo.InvariantCulture)})");
             }
         }
