@@ -123,6 +123,21 @@ public class GeometryTests
     }
 
     [Fact]
+    public void Engagements_of_the_whole_Block()
+    {
+        // Engaged both ways within 1″, without sight; a stunned rouage engaged but engaging no one; an ally
+        // never; hostiles not one another; two rouages touching the same objective, however far apart.
+        List<ShotBase> all = [Cog(1, 0, 50, 200), Cog(2, 1, 50, 245), Cog(3, 0, 300, 200, stunned: true), Cog(4, 1, 300, 245),
+            Cog(5, 0, 50, 320), Hostile(8, 200, 50), Hostile(9, 200, 95), Cog(6, 0, 300, 350), Cog(7, 1, 300, 410)];
+        var engaged = Shooting.Engagements(all, [new ShotMarker(new Point(300, 380), 15)]).ToDictionary(e => e.Base.PieceId, e => e.By.Select(b => b.PieceId));
+        Assert.Equal([1, 2, 3, 6, 7], engaged.Keys.Order());
+        Assert.Equal([2], engaged[1]);
+        Assert.Equal([1], engaged[2]);
+        Assert.Equal([4], engaged[3]);
+        Assert.Equal([7], engaged[6]);
+    }
+
+    [Fact]
     public void The_shooters_Tir_and_what_stops_it()
     {
         Assert.Equal(5, Of(Cog(1, 0, 50, 200, equipment: Shooting.Rifle), [], context: new ShotContext(2)).Tir);

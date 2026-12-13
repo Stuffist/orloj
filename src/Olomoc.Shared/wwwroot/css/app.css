@@ -1262,6 +1262,13 @@ body {
 .tb-sight-hidden { fill: none; stroke: #e0554f; stroke-width: 1; stroke-dasharray: 1.5 1.5; }
 .tb-sight-cut { stroke: #e0554f; stroke-width: .7; stroke-dasharray: 2 1.5; stroke-linecap: round; opacity: .9; }
 .tb-moving .tb-sight { display: none; }
+/* Engagements (⚔): crossed swords on the engaged bases, a dashed line to who engages them */
+.tb-engage-link { stroke: #f0913a; stroke-width: .8; stroke-dasharray: 2 1.2; stroke-linecap: round; }
+.tb-engage-badge circle { fill: #f0913a; stroke: #0d1013; stroke-width: .6; }
+.tb-engage-badge path { fill: none; stroke: #1a1405; stroke-width: .8; stroke-linecap: round; }
+.tb-moving .tb-engage { display: none; }
+.tb-engaged { list-style: none; margin: .4rem 0 0; padding: 0; font-size: .85rem; display: flex; flex-direction: column; gap: .15rem; }
+.tb-engaged li::before { content: "⚔ "; color: #f0913a; }
 .tb-status { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0 0; }
 /* Ranged attack of the selected base, under the mat */
 .tb-shots { margin: .4rem 0 0; font-size: .85rem; }

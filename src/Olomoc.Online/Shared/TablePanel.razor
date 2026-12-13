@@ -19,6 +19,7 @@ else
 {
     var board = Files.Manifest.Board(table.Board) ?? Files.Manifest.Boards.FirstOrDefault();
     var sight = _sight ? Sight(table) : null;
+    var engaged = _engage ? Engagements(table) : null;
     <section class="panel tb-panel" @ref="_panel">
         <div class="tb-head">
             <h2>@L.Ui("online.table.title")</h2>
@@ -47,6 +48,9 @@ else
                 @* The line of sight of the selected rouage or hostile: a display of one's own, for a spectator too (nothing sent). *@
                 <button class="btn small @(_sight ? "primary" : null)" type="button" aria-pressed="@_sight" title="@L.Ui("online.table.sight.title")"
                         @onclick="() => _sight = !_sight">👁 @L.Ui("online.table.sight")</button>
+                @* Every engaged rouage or hostile at once: a display of one's own too. *@
+                <button class="btn small @(_engage ? "primary" : null)" type="button" aria-pressed="@_engage" title="@L.Ui("online.table.engage.title")"
+                        @onclick="() => _engage = !_engage">⚔ @L.Ui("online.table.engage")</button>
                 <button class="btn small @(_ruler ? "primary" : null)" type="button" aria-pressed="@_ruler" title="@L.Ui("online.table.ruler.title")"
                         @onclick="ToggleRulerAsync">📏 @L.Ui("online.table.ruler")</button>
                 <button class="btn small @(_grid ? "primary" : null)" type="button" aria-pressed="@_grid"
@@ -318,6 +322,32 @@ else
                         </g>
                     }
 
+                    @* Engagements (⚔, rulebook p.12): each engaged base with crossed swords at its top
+                       left (the badges of the line of sight are at the top right), and a dashed line between the
+                       edges of the bases engaging one another (none when they touch). Hidden while a piece moves,
+                       as the line of sight. *@
+                    @if (engaged is { Count: > 0 })
+                    {
+                        <g class="tb-engage" pointer-events="none">
+                            @foreach (var (a, b) in EngagedPairs(engaged))
+                            {
+                                var gap = Point.Distance(a.At, b.At) - a.Radius - b.Radius;
+                                if (gap <= 0.5) continue;
+                                var unit = (b.At - a.At).Unit;
+                                var (from, to) = (a.At + unit * a.Radius, b.At - unit * b.Radius);
+                                <line class="tb-engage-link" x1="@Num(from.X)" y1="@Num(from.Y)" x2="@Num(to.X)" y2="@Num(to.Y)" />
+                            }
+                            @foreach (var e in engaged)
+                            {
+                                var (at, radius) = (e.Base.At, e.Base.Radius);
+                                <g class="tb-engage-badge" transform="translate(@Num(at.X - radius * 0.75) @Num(at.Y - radius * 0.75))">
+                                    <circle r="4.2" />
+                                    <path d="M -2.2 -2.2 L 2.2 2.2 M 2.2 -2.2 L -2.2 2.2 M 0.5 1.9 L 1.9 0.5 M -1.9 0.5 L -0.5 1.9" />
+                                </g>
+                            }
+                        </g>
+                    }
+
                     @* Line of sight of the selected base (👁), and its ranged attack (Shooting): a line to each base
                        it sees (one of the clear lines, ends on both bases) and a ring round it: gold, the valid target
                        (①, the closest eligible one), green, the other eligible ones (②…), with their distance and
@@ -447,6 +477,10 @@ else
                     {
                         @L.Ui("online.table.sight.pick")
                     }
+                    else if (engaged is not null)
+                    {
+                        @L.Ui(engaged.Count > 0 ? "online.table.engage.count" : "online.table.engage.none", engaged.Count)
+                    }
                     else
                     {
                         @L.Ui(CanPlay ? "online.table.help" : "online.table.help.watch")
@@ -487,6 +521,16 @@ else
                                 $"{PieceName(table, t.Base.PieceId)} ({L.Ui(t.Seen ? "online.table.shot.engaged" : "online.table.shot.outOfSight")})")))</p>
                         }
                     </div>
+                }
+                @* The engaged bases (⚔ on), each with who engages it. *@
+                @if (engaged is { Count: > 0 })
+                {
+                    <ul class="tb-engaged">
+                        @foreach (var e in engaged)
+                        {
+                            <li>@L.Ui("online.table.engage.by", PieceName(table, e.Base.PieceId), string.Join(", ", e.By.Select(b => PieceName(table, b.PieceId))))</li>
+                        }
+                    </ul>
                 }
                 @if (_notice is { } notice)
                 {
@@ -572,7 +616,7 @@ else
     private ElementReference _svg, _panel;
     private DotNetObjectReference<TablePanel>? _self;
     private string? _js;
-    private bool _ruler, _grid, _sight;
+    private bool _ruler, _grid, _sight, _engage;
     private int? _selected;
     private Placing? _placing;
     private Measure? _measure;
@@ -907,6 +951,31 @@ else
         _sightDrawn = (key, shot);
         return shot;
     }
+
+    // ---- Engagements (⚔, rulebook p.12): in the threat zone (1″) of an adverse rouage or a hostile, not stunned, or in contact with the same 30 mm marker ----
+
+    // The last engagements drawn, and where the pieces were (and the game's revision: stunned or not).
+    private (string Key, IReadOnlyList<Engaged> Engaged)? _engagedDrawn;
+
+    // Every engaged rouage or hostile on the Bloc (its other tokens of the same cog are allies: never engaging it).
+    private IReadOnlyList<Engaged> Engagements(OnlineTable table)
+    {
+        var bases = OnBoard(table).Where(Viewer).ToList();
+        var markers = OnBoard(table).Where(p => p.Kind == PieceKind.Marker && !TableGeometry.IsMiniature(p.Kind, p.Ref)).ToList();
+        var key = View.Revision + "|" + string.Join(';', bases.Concat(markers)
+            .Select(p => { var (x, y, r) = At(p); return $"{p.Id},{Num(x)},{Num(y)},{r}"; }));
+        if (_engagedDrawn is { } drawn && drawn.Key == key) return drawn.Engaged;
+
+        var contacts = markers.Select(p => { var (x, y, _) = At(p); return new ShotMarker(new Point(x, y), Radius(p)); }).ToList();
+        var engaged = Shooting.Engagements(bases.Select(ShotBaseOf).ToList(), contacts);
+        _engagedDrawn = (key, engaged);
+        return engaged;
+    }
+
+    // Each pair of bases engaging one way or both, once.
+    private static IEnumerable<(ShotBase A, ShotBase B)> EngagedPairs(IReadOnlyList<Engaged> engaged) =>
+        engaged.SelectMany(e => e.By.Select(b => e.Base.PieceId < b.PieceId ? (e.Base, b) : (b, e.Base)))
+            .DistinctBy(p => (p.Item1.PieceId, p.Item2.PieceId));
 
     private string PieceName(OnlineTable table, int id) => table.Pieces.FirstOrDefault(p => p.Id == id) is { } p ? Name(p) : "";
 

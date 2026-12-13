@@ -45,6 +45,9 @@ public sealed record ShotTarget(ShotBase Base, (Point From, Point To)? Line, (Po
 public sealed record ShotOf(ShotBase Shooter, int? Tir, bool Rifle, int? Oskar, IReadOnlyList<ShotBlock> Blocks,
     IReadOnlyList<ShotBase> EngagedBy, IReadOnlyList<ShotTarget> Targets);
 
+/// <summary>A base engaged (rulebook p.12), and the adverse bases engaging it.</summary>
+public sealed record Engaged(ShotBase Base, IReadOnlyList<ShotBase> By);
+
 /// <summary>
 /// The ranged attack (rulebook p.23): the attacker, with a Tir above 0 and libre, targets an adverse rouage
 /// or a hostile in line of sight and libre, the closest such one; no maximum range; maluses: beyond 4″ −2,
@@ -80,7 +83,7 @@ public static class Shooting
         IReadOnlyList<IReadOnlyList<Point>> solid, IReadOnlyList<ShotMarker> markers, ShotContext context)
     {
         List<ShotBase> all = [shooter, .. others];
-        var contacts = markers.Where(m => Math.Abs(m.Radius * 2 - MarkerSize) <= 1).ToList();
+        var contacts = Contacts(markers);
 
         var rifle = !shooter.Hostile && shooter.Carries(Rifle);
         var oskar = shooter.CogId == Oskar ? context.OskarSlot : null;
@@ -133,6 +136,20 @@ public static class Shooting
     public static IReadOnlyList<ShotBase> EngagedBy(ShotBase b, IEnumerable<ShotBase> all, IReadOnlyList<ShotMarker> markers) =>
         all.Where(o => o.PieceId != b.PieceId && !o.Stunned && Adverse(b, o)
             && (Gap(b, o) <= SoloGeometry.ThreatZone + Slack || markers.Any(m => Touches(b, m) && Touches(o, m)))).ToList();
+
+    /// <summary>
+    /// Every engaged base of the Block, with who engages it: no line of sight needed. Not always both ways:
+    /// a stunned rouage is engaged but engages no one.
+    /// </summary>
+    public static IReadOnlyList<Engaged> Engagements(IReadOnlyList<ShotBase> all, IReadOnlyList<ShotMarker> markers)
+    {
+        var contacts = Contacts(markers);
+        return all.Select(b => new Engaged(b, EngagedBy(b, all, contacts))).Where(e => e.By.Count > 0).ToList();
+    }
+
+    // The markers of 30 mm (objectives): two rouages in contact with the same one are engaged.
+    private static List<ShotMarker> Contacts(IReadOnlyList<ShotMarker> markers) =>
+        markers.Where(m => Math.Abs(m.Radius * 2 - MarkerSize) <= 1).ToList();
 
     private static bool Touches(ShotBase b, ShotMarker m) => Point.Distance(b.At, m.At) - b.Radius - m.Radius <= Slack;
 
