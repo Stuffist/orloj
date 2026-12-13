@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Olomoc.Accounts;
 using Olomoc.Models;
 using Olomoc.Server.Tournaments;
+using Olomoc.Services;
 using Olomoc.Tournaments;
 using Xunit;
 using static Olomoc.Tests.TestServers;
@@ -234,6 +235,46 @@ public sealed partial class AccountApiTests : IAsyncDisposable
         // Deleted (new): gone, no change left.
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/admin/catalog/cogs/9R99")).StatusCode);
         Assert.False(await Has(admin, "data/olomoc-catalog.json", "cogs"));
+        Assert.False(Directory.EnumerateFiles(Path.Combine(_servers.Data, "catalog"), "*.json", SearchOption.AllDirectories).Any());
+    }
+
+    [Fact]
+    public async Task A_showcase_cabal_for_everyone_once_published_and_only_if_legal()
+    {
+        var (server, clients) = await _servers.WithAccounts("Root", "Root");
+        var (admin, visitor) = (clients[0], server.CreateClient());
+        var d = await AppData.GetAsync();
+        ShowcaseEdit Edit(bool published, (string Cog, string? Card)[] slots, bool isNew = true) => new(new ShowcaseCabal
+        {
+            Id = "assaut", Faction = "MAISEL", Order = 10, Published = published,
+            Cogs = slots.Select(s => new ShowcaseSlot { Cog = s.Cog, Equipment = s.Card }).ToList(),
+        }, new() { ["fr"] = new NamedText { Name = "Assaut", Description = "Pour commencer." } }, isNew);
+        async Task<bool> Has(HttpClient http) =>
+            (await http.GetFromJsonAsync<JsonObject>(Content + "data/olomoc-catalog.json"))!["showcase"]?.AsArray()
+                .Any(e => e!["id"]!.GetValue<string>() == "assaut") == true;
+        async Task<HttpResponseMessage> Save(ShowcaseEdit edit) => await Send(admin, HttpMethod.Put, "/api/admin/catalog/showcase/assaut", edit);
+
+        // Cards unknown: refused. Le Chasseur without the Harmonium that recruits him: illegal, a draft only.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(Edit(false, [("1R01", "E11"), ("2R08", "D01"), ("9R99", null)]))).StatusCode);
+        (string, string?)[] illegal = [("1R01", "E08"), ("2R08", "D01"), ("3R06", "E03")];
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(Edit(true, illegal))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Save(Edit(false, illegal))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Send(admin, HttpMethod.Put, "/api/admin/catalog/showcase/assaut/published", new PublishedRequest(true))).StatusCode);
+        Assert.True(await Has(admin));
+        Assert.False(await Has(visitor));
+        Assert.Null((await visitor.GetFromJsonAsync<JsonObject>(Content + "i18n/fr/cards.json"))!["showcase"]?["assaut"]);
+
+        // Legal: published, offered to everyone, the same cabal as the builder's.
+        Assert.Equal(HttpStatusCode.NoContent, (await Save(Edit(true, AppData.Assault, isNew: false))).StatusCode);
+        Assert.True(await Has(visitor));
+        var catalog = await server.Services.GetRequiredService<ServerCatalog>().GetAsync();
+        var offered = catalog.ToCabal(catalog.ShowcaseById("assaut")!);
+        Assert.Equal("Assaut", offered.Name);
+        Assert.True(CabalLibrary.SameCards(d.Cabal(null, "MAISEL", AppData.Assault), offered));
+
+        // Deleted (new): gone, no change left.
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync("/api/admin/catalog/showcase/assaut")).StatusCode);
+        Assert.False(await Has(admin));
         Assert.False(Directory.EnumerateFiles(Path.Combine(_servers.Data, "catalog"), "*.json", SearchOption.AllDirectories).Any());
     }
 

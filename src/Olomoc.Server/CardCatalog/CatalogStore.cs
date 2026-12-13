@@ -14,9 +14,9 @@ namespace Olomoc.Server.CardCatalog;
 /// for PRs) and, on top of them, the changes made in the editor, in the same format, in
 /// DATA_DIR/catalog (only the changed or created entries). Merged entry by entry (id or code):
 /// <list type="bullet">
-/// <item><c>data/olomoc-catalog.json</c>: cogs and equipment/boons (equipment);</item>
+/// <item><c>data/olomoc-catalog.json</c>: cogs, equipment/boons (equipment) and the cabals of the showcase;</item>
 /// <item><c>data/olomoc-factions.json</c>: factions (alignment, member cogs);</item>
-/// <item><c>i18n/&lt;language&gt;/cards.json</c>: texts (cogs, equipment, factions, ministries).</item>
+/// <item><c>i18n/&lt;language&gt;/cards.json</c>: texts (cogs, equipment, factions, ministries, showcase).</item>
 /// </list>
 /// An entry without <c>"published": true</c> (draft) is only served to editors and admins: removed
 /// for everyone else, with its texts and its place in the factions. At startup, a change that has
@@ -116,7 +116,7 @@ public sealed class CatalogStore(IFileProvider webRoot, string overlayDirectory,
         }
     }
 
-    /// <summary>Changed (in the repository) or new entries, by collection: cogs, equipment, factions.</summary>
+    /// <summary>Changed (in the repository) or new entries, by collection: cogs, equipment, showcase, factions.</summary>
     public Dictionary<string, Dictionary<string, string>> Status()
     {
         lock (_servedLock) return StatusUnlocked();
@@ -126,7 +126,7 @@ public sealed class CatalogStore(IFileProvider webRoot, string overlayDirectory,
     {
         // Entry changed (in its document or its texts); new if its repository document does not have it.
         var status = new Dictionary<string, Dictionary<string, string>>();
-        foreach (var (collection, main) in new[] { ("cogs", CatalogPath), ("equipment", CatalogPath), ("factions", FactionsPath) })
+        foreach (var (collection, main) in new[] { ("cogs", CatalogPath), ("equipment", CatalogPath), ("showcase", CatalogPath), ("factions", FactionsPath) })
         {
             var keys = new[] { main }.Concat(_languages.Select(CardsPath))
                 .SelectMany(path => Keys(_overlay.GetValueOrDefault(path)?[collection])).Distinct();
@@ -249,7 +249,8 @@ public sealed class CatalogStore(IFileProvider webRoot, string overlayDirectory,
         return merged;
     }
 
-    // Drafts removed for visitors: entries, texts, places in the factions.
+    // Drafts removed for visitors: entries, texts, places in the factions; showcase cabals that are
+    // drafts or hold a draft card.
     private void HideDrafts(string path, JsonObject doc)
     {
         var catalog = Merged(CatalogPath);
@@ -258,6 +259,12 @@ public sealed class CatalogStore(IFileProvider webRoot, string overlayDirectory,
             ["cogs"] = Drafts(catalog["cogs"]),
             ["equipment"] = Drafts(catalog["equipment"]),
         };
+        drafts["showcase"] = Drafts(catalog["showcase"]);
+        foreach (var cabal in (catalog["showcase"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((cabal["cogs"] as JsonArray ?? []).OfType<JsonObject>().Any(slot =>
+                    slot["cog"] is JsonValue c && drafts["cogs"].Contains(c.GetValue<string>())
+                    || slot["equipment"] is JsonValue e && drafts["equipment"].Contains(e.GetValue<string>())))
+                drafts["showcase"].Add(KeyOf(cabal));
         if (path == CatalogPath)
             foreach (var (collection, ids) in drafts)
                 if (doc[collection] is JsonArray array)

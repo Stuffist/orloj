@@ -44,12 +44,12 @@
       },
       "uniqueItems": true
     },
-    "cabals": {
+    "showcase": {
       "type": "array",
+      "description": "Showcase: ready-made cabals offered to everyone (builder, cabal choice), chosen in the card catalog editor. Name and description in the language packs (showcase).",
       "items": {
-        "$ref": "#/$defs/cabal"
-      },
-      "uniqueItems": true
+        "$ref": "#/$defs/showcaseCabal"
+      }
     }
   },
   "$defs": {
@@ -361,49 +361,53 @@
         }
       ]
     },
-    "cabal": {
+    "showcaseCabal": {
       "type": "object",
-      "title": "Cabal",
-      "description": "Cabal: 3 cogs (one rank 1, one rank 2 and one rank 3) belonging to the same faction, each equipped with an equipment/boon (rulebook p.32).",
+      "title": "Showcase cabal",
+      "description": "A ready-made cabal of the showcase: 2 or 3 cogs (each at the rank of its card) of a faction, with their equipment/boon. Published only if legal with the published cards.",
       "additionalProperties": false,
       "required": [
         "id",
-        "name",
         "faction",
-        "slots"
+        "cogs"
       ],
       "properties": {
         "id": {
-          "$ref": "#/$defs/id"
-        },
-        "name": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[A-Za-z0-9_-]{1,16}$"
         },
         "faction": {
           "$ref": "#/$defs/factionCode"
         },
-        "slots": {
+        "cogs": {
           "type": "array",
-          "minItems": 3,
+          "minItems": 2,
           "maxItems": 3,
-          "uniqueItems": true,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "cogId",
-              "equipmentId"
+              "cog"
             ],
             "properties": {
-              "cogId": {
+              "cog": {
                 "$ref": "#/$defs/id"
               },
-              "equipmentId": {
+              "equipment": {
                 "$ref": "#/$defs/id"
               }
             }
           }
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "Place in the showcase: smallest first."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "true: published; missing: draft, visible to editors and admins only."
         }
       }
     },

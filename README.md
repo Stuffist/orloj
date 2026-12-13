@@ -260,7 +260,7 @@ conventions (pictograms: rulebook p.20):
 ### Card catalog editor (editors and admins)
 
 `/builder/admin` (link in "My account", "Card catalog" section): cogs, equipment and boons,
-factions, with their texts in each language of `languages.json` (French name required; the
+cabals of the showcase, factions, with their texts in each language of `languages.json` (French name required; the
 other languages fall back on it).
 
 - **Cogs**: rank, Ministries, **factions** (faction reference), stats, life line (letters S, R,
@@ -268,6 +268,14 @@ other languages fall back on it).
   language), name, title, instinct.
 - **Equipment and boons**: type, exclusive affiliation (Ministry, faction or cog), added health
   points, composition rules, image, abilities, name.
+- **Showcase**: ready-made cabals offered to everyone (see "Showcase" below): id, composition
+  (pasted: share code or link, text or JSON export; or "Add to the showcase…" in the builder's
+  "Share", for editors), order, name and description per language. Stored in the catalog
+  (`showcase` in `olomoc-catalog.json`: faction, cogs and their card, order; texts under
+  `showcase` in `cards.json`). Published only if legal with the published cards (checked by the
+  server, and by `DataTests` for the repository's); a showcase cabal holding a draft card is
+  hidden from visitors like a draft. A draft shows in the builder's "Showcase" (marked), never
+  in the cabal pickers. A change is seen at once by the builder (no reload of the site).
 - **Factions**: alignment, name and description per language.
 - **Publication**: only an entry with `"published": true` is published. Without this field (or
   with `false`), it is a draft, served to editors and admins only (marked "draft" in the
@@ -451,6 +459,15 @@ text export (bwaaaanegamesdb format too) or a JSON export, with the same window 
 registrations (`Components/CabalPasteSheet.razor`: immediate preview and legality), and loads it. Loading over an unsaved composition asks for confirmation.
 Cards are found again by their ids, each cog in the slot of its rank; a card missing from the
 current catalog is set aside and reported under the recorded name.
+
+**Showcase**: ready-to-play cabals picked by the Occicat Games team (a player's cabal, as a
+reward, too: the credit goes in its name), the same for everyone, offline too (served with the
+card catalog), changed in the card catalog editor only. The "Showcase" button (next to "My
+cabals", once there is one) lists them in their order: name, faction, description, cogs and
+cards; **Load** (then changed and saved in "My cabals" like any cabal: the showcase's stays as it
+is), **Play** (loaded, then a game started) and **Copy the link** (`/builder/?showcase=ID`, which
+loads it). They are also offered wherever a cabal is chosen (`CabalPicker`: event registration,
+online game lobby, solo, game of the Block), under "My cabals": the published ones only.
 
 **With an account**, the same cabals on every device (`CabalLibrary`,
 `POST /api/account/cabals/sync`):

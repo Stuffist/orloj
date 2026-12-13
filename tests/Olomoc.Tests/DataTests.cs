@@ -13,7 +13,7 @@ namespace Olomoc.Tests;
 
 /// <summary>
 /// The static data (src/Olomoc.Shared/wwwroot): language packs against the neutral card catalog, every
-/// image named, the game's decks, the table's manifest, the agendas' setups and the ready-made tables.
+/// image named, the showcase's cabals, the game's decks, the table's manifest, the agendas' setups and the ready-made tables.
 /// </summary>
 public class DataTests
 {
@@ -104,6 +104,28 @@ public class DataTests
                     }
         }
         Assert.Empty(problems);
+    }
+
+    // ---- Showcase ----
+
+    [Fact]
+    public async Task Showcase_cabals_named_in_the_reference_language_and_legal_published_ones_with_published_cards()
+    {
+        var d = await AppData.GetAsync();
+        var showcase = d.Catalog.Catalog.Showcase;
+        Assert.Equal(showcase.Count, showcase.Select(s => s.Id).Distinct().Count());
+        Assert.All(showcase, s =>
+        {
+            Assert.Matches(CatalogEditRules.IdPattern(), s.Id);
+            Assert.NotNull(Get(Cards(Ref), "showcase", s.Id, "name"));
+            Assert.Empty(d.Catalog.Check(d.Catalog.ToCabal(s)));
+            if (s.Published)
+                Assert.All(s.Cogs, slot => Assert.True(d.Catalog.CogById(slot.Cog) is { Published: true }
+                    && (slot.Equipment is null || d.Catalog.EquipmentById(slot.Equipment) is { Published: true }), $"{s.Id}: {slot.Cog}"));
+        });
+        var ids = showcase.Select(s => s.Id).ToHashSet();
+        Assert.All(AppData.Languages, lang => Assert.All(Get(Cards(lang), "showcase")?.EnumerateObject().Select(p => p.Name) ?? [],
+            id => Assert.Contains(id, ids)));
     }
 
     // ---- Images and decks ----

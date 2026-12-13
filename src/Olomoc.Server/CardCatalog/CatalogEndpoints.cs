@@ -16,7 +16,7 @@ namespace Olomoc.Server.CardCatalog;
 /// <summary>
 /// Card catalog served to the apps (same addresses as the static files: drafts for editors and
 /// admins only) and card catalog editor (/api/admin/catalog, editors and admins): cogs, equipment
-/// and boons, factions, publication, export of the files to commit back.
+/// and boons, cabals of the showcase, factions, publication, export of the files to commit back.
 /// </summary>
 public static class CatalogEndpoints
 {
@@ -38,9 +38,10 @@ public static class CatalogEndpoints
         admin.MapGet("status", (CatalogStore store) => Results.Json(new CatalogStatus(store.Status(), store.Languages)));
         admin.MapPut("cogs/{id}", SaveCog);
         admin.MapPut("equipment/{id}", SaveEquipment);
+        admin.MapPut("showcase/{id}", SaveShowcase);
         admin.MapPut("factions/{code}", SaveFaction);
-        admin.MapPut("{collection:regex(^(cogs|equipment)$)}/{id}/published", SetPublished);
-        admin.MapDelete("{collection:regex(^(cogs|equipment)$)}/{id}", Revert);
+        admin.MapPut("{collection:regex(^(cogs|equipment|showcase)$)}/{id}/published", SetPublished);
+        admin.MapDelete("{collection:regex(^(cogs|equipment|showcase)$)}/{id}", Revert);
         admin.MapGet("export", (CatalogStore store) =>
             Results.File(store.ExportZip(), "application/zip", $"orloj-catalog-{DateTime.UtcNow:yyyyMMdd-HHmm}.zip"));
     }
@@ -91,6 +92,30 @@ public static class CatalogEndpoints
         return Results.NoContent();
     }
 
+    private static async Task<IResult> SaveShowcase(string id, ShowcaseEdit body, CatalogStore store, ServerCatalog server)
+    {
+        if (body.Cabal is null || body.Cabal.Id != id) return Fail("id", 400);
+        var (catalog, factions) = Read(store);
+        var problems = CatalogEditRules.CheckShowcase(body, catalog, factions, store.Languages, LocalizationService.ReferenceLanguage);
+        if (problems.Count > 0) return Problems(problems, 400);
+        if (body.Cabal.Published && !await PublishableAsync(body.Cabal, server)) return Fail("showcaseIllegal", 400);
+
+        await store.EditAsync(e =>
+        {
+            e.Set(CatalogStore.CatalogPath, "showcase", id, Entry(body.Cabal));
+            SetTexts(e, "showcase", id, body.Texts.ToDictionary(kv => kv.Key,
+                kv => ((object?)kv.Value, kv.Value is { } t ? new[] { t.Name, t.Description } : null)));
+        });
+        return Results.NoContent();
+    }
+
+    // A showcase cabal shown to everyone: legal, with published cards only (as visitors see the catalog).
+    private static async Task<bool> PublishableAsync(ShowcaseCabal cabal, ServerCatalog server)
+    {
+        var catalog = await server.GetAsync();
+        return catalog.Check(catalog.ToCabal(cabal)).Count == 0;
+    }
+
     private static async Task<IResult> SaveFaction(string code, FactionEdit body, CatalogStore store)
     {
         var (_, factions) = Read(store);
@@ -109,9 +134,12 @@ public static class CatalogEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> SetPublished(string collection, string id, PublishedRequest body, CatalogStore store)
+    private static async Task<IResult> SetPublished(string collection, string id, PublishedRequest body, CatalogStore store, ServerCatalog server)
     {
         if (Find(store.Merged(CatalogStore.CatalogPath), collection, id) is not { } entry) return Fail("unknown", 404, id);
+        if (collection == "showcase" && body.Published
+            && (entry.Deserialize<ShowcaseCabal>(ReadOptions) is not { } cabal || !await PublishableAsync(cabal, server)))
+            return Fail("showcaseIllegal", 400);
         await store.EditAsync(e =>
         {
             var changed = (JsonObject)Find(e.Merged(CatalogStore.CatalogPath), collection, id)!.DeepClone();

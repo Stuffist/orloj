@@ -87,6 +87,45 @@ public sealed class CatalogService
 
     public IReadOnlyList<Faction> AllFactions => FactionReference.Factions;
 
+    /// <summary>The showcase's cabals, in their order (drafts included for an editor, as served).</summary>
+    public IEnumerable<ShowcaseCabal> Showcase =>
+        Catalog.Showcase.OrderBy(s => s.Order).ThenBy(s => _l.ShowcaseName(s).Text, StringComparer.CurrentCultureIgnoreCase);
+
+    public ShowcaseCabal? ShowcaseById(string? id) => id is null ? null : Catalog.Showcase.FirstOrDefault(s => s.Id == id);
+
+    /// <summary>
+    /// The showcase (and its texts) as the card catalog editor read it again, taken at once. The
+    /// cards stay as loaded: the cabal being composed keeps them (their changes: site reloaded).
+    /// </summary>
+    public void UseShowcase(Catalog edited, IReadOnlyDictionary<string, CardTexts> texts)
+    {
+        Catalog = new Catalog
+        {
+            Version = Catalog.Version, Ministries = Catalog.Ministries, Cogs = Catalog.Cogs, Equipment = Catalog.Equipment,
+            Showcase = edited.Showcase,
+        };
+        _l.UseShowcaseTexts(texts);
+    }
+
+    /// <summary>
+    /// A showcase cabal as a cabal of the builder (its name and the cards' in the current language):
+    /// each cog at the slot of its rank; one not found takes the first free slot (reported missing).
+    /// </summary>
+    public CabalExport ToCabal(ShowcaseCabal showcase)
+    {
+        var cogs = new string?[3];
+        var equipment = new string?[3];
+        foreach (var slot in showcase.Cogs)
+        {
+            var index = CogById(slot.Cog)?.Rank - 1 ?? -1;
+            if (index is < 0 or > 2 || cogs[index] is not null) index = Array.IndexOf(cogs, null);
+            if (index < 0) break;
+            cogs[index] = slot.Cog;
+            equipment[index] = slot.Equipment;
+        }
+        return CabalCode.ToCabal(new CabalCode.Decoded(showcase.Faction, cogs, equipment, _l.ShowcaseName(showcase).Text), this, _l);
+    }
+
     /// <summary>
     /// Cards of an exported or saved cabal, found again by their ids in the current card catalog.
     /// Each cog takes back the slot of its rank; whatever cannot be found (removed card, rank

@@ -37,6 +37,14 @@ else
                 <span class="count">@Library.Cabals.Count</span>
             }
         </button>
+        @* The showcase: ready-made cabals chosen by the editors (shown once there is one). *@
+        @if (Catalog.Catalog.Showcase.Count > 0)
+        {
+            <button class="btn" @onclick="() => _showcaseOpen = true" title="@L.Ui("showcase.open.title")">
+                @L.Ui("showcase.open")
+                <span class="count">@Catalog.Catalog.Showcase.Count</span>
+            </button>
+        }
         <button class="btn" @onclick="() => _pasteOpen = true" title="@L.Ui("builder.paste.title")">@L.Ui("builder.paste")</button>
         @* Play mode: complete composition required; if illegal, the game follows the current composition. *@
         <button class="btn @(_cogs.Any(c => c is null) ? null : "primary")" disabled="@_cogs.Any(c => c is null)" @onclick="StartGameAsync"
@@ -138,6 +146,10 @@ else
                         </button>
                     </span>
                     <p class="hint">@L.Ui("share.hint")</p>
+                    @if (Accounts.Current is { CanEdit: true })
+                    {
+                        <a class="btn small" href="@ShowcaseEditorLink(code)">@L.Ui("showcase.add")</a>
+                    }
                 </div>
             }
             @* Export text collapsed: copying does not need it, and it would push the cogs
@@ -402,6 +414,53 @@ else
                          OnUse="UsePastedAsync" OnClose="() => _pasteOpen = false" />
     }
 
+    @if (_showcaseOpen)
+    {
+        <Sheet Title="@L.Ui("showcase.title")" OnClose="() => _showcaseOpen = false">
+            <p class="hint library-account">@L.Ui("showcase.intro")</p>
+            <ul class="saved-cabals">
+                @foreach (var showcase in Catalog.Showcase)
+                {
+                    var entry = showcase;
+                    var cabal = Catalog.ToCabal(entry);
+                    var link = ShowcaseLink(entry);
+                    <li class="saved-cabal">
+                        <div class="saved-head">
+                            <span class="cog-name">@cabal.Name</span>
+                            @DraftBadge(entry.Published)
+                            @if (!Catalog.IsLegal(cabal))
+                            {
+                                <span class="legality-badge small ko">@L.Ui("library.illegal")</span>
+                            }
+                            else if (cabal.Cogs.Count == 2)
+                            {
+                                <span class="legality-badge small ok">@L.Ui("library.teams")</span>
+                            }
+                            @if (cabal.Faction is { } f)
+                            {
+                                <span class="saved-meta"><span class="emblem-name"><Emblem Faction="@f.Code" />@FactionLabel(f)</span></span>
+                            }
+                        </div>
+                        @if (L.ShowcaseDescription(entry) is { Text.Length: > 0 } description)
+                        {
+                            <p class="showcase-description">@Text(description)</p>
+                        }
+                        @Slots(cabal)
+                        <div class="saved-actions">
+                            <button class="btn small" @onclick="() => CopyAsync(link)">@L.Ui(_copied == link ? "export.copied" : "share.copyLink")</button>
+                            <button class="btn small" @onclick="() => PlayShowcaseAsync(cabal)" title="@L.Ui("showcase.play.title")">@L.Ui("showcase.play")</button>
+                            <button class="btn small primary" @onclick="() => LoadAsync(cabal)">@L.Ui("library.load")</button>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (Accounts.Current is { CanEdit: true })
+            {
+                <p class="hint"><a href="builder/admin?tab=showcase">@L.Ui("showcase.edit")</a></p>
+            }
+        </Sheet>
+    }
+
     @if (_libraryOpen)
     {
         <Sheet Title="@L.Ui("library.title")" OnClose="() => _libraryOpen = false">
@@ -446,15 +505,7 @@ else
                             }
                             <span class="saved-meta">@if (cabal.Faction is { } f) { <span class="emblem-name"><Emblem Faction="@f.Code" />@FactionLabel(f)</span>@(" · ") }@SavedDate(saved.SavedAt)</span>
                         </div>
-                        <ul class="saved-slots">
-                            @foreach (var slot in cabal.Cogs.OrderByDescending(x => x.Rank))
-                            {
-                                <li>
-                                    <span class="stars">@Stars(slot.Rank)</span>
-                                    @CogLabel(slot.Cog)@(slot.Equipment is { } e ? " · " + EquipmentLabel(e) : null)
-                                </li>
-                            }
-                        </ul>
+                        @Slots(cabal)
                         <div class="saved-actions">
                             @* On the account: public (offered when someone types the account's name in a game of the Block) or private. *@
                             @if (Accounts.Current is not null && saved.Public is { } isPublic)
@@ -519,6 +570,7 @@ else
         if (FactionParam is { } f && _cogs.All(c => c is null) && Catalog.AllFactions.Any(x => x.Code == f)) _faction = f;
         Recompute();
         if (SharedCode is { Length: > 0 }) await OpenSharedAsync();      // the catalog loaded
+        else if (ShowcaseParam is { Length: > 0 }) await OpenShowcaseAsync();
     }
 
     // Opened from a tournament registration: /builder/?tournament=CODE&faction=MAISEL
@@ -539,6 +591,18 @@ else
             await LoadAsync(CabalCode.ToCabal(code with { Name = string.IsNullOrWhiteSpace(SharedName) ? null : SharedName.Trim() }, Catalog, L));
         else
             _loadNotice = L.Ui("import." + (read?.Problem ?? "code"));
+        StateHasChanged();
+    }
+
+    // A cabal of the showcase: /builder/?showcase=ID, loaded (as from the showcase), then the address cleared.
+    [SupplyParameterFromQuery(Name = "showcase")] public string? ShowcaseParam { get; set; }
+
+    private async Task OpenShowcaseAsync()
+    {
+        var entry = Catalog.ShowcaseById(ShowcaseParam);
+        Nav.NavigateTo("builder/", replace: true);
+        if (entry is not null) await LoadAsync(Catalog.ToCabal(entry));
+        else _loadNotice = L.Ui("showcase.unknown");
         StateHasChanged();
     }
 
@@ -734,6 +798,35 @@ else
 
     private const long MaxImportBytes = 2 * 1024 * 1024;   // a cabal weighs less than 1 KB, an account keeps 200
     private bool _libraryOpen;
+
+    // ---- Showcase ----
+
+    private bool _showcaseOpen;
+
+    private string ShowcaseLink(ShowcaseCabal entry) => $"{Nav.BaseUri}builder/?showcase={Uri.EscapeDataString(entry.Id)}";
+
+    // The composition taken to the card catalog editor, as a new cabal of the showcase (editors).
+    private string ShowcaseEditorLink(string code) =>
+        $"builder/admin?tab=showcase&code={Uri.EscapeDataString(code)}"
+        + (string.IsNullOrWhiteSpace(_cabalName) ? "" : $"&n={Uri.EscapeDataString(_cabalName.Trim())}");
+
+    // "Play": loaded in the builder (a composition in progress: confirmed), then the game started.
+    private async Task PlayShowcaseAsync(CabalExport cabal)
+    {
+        if (await LoadAsync(cabal)) await StartGameAsync();
+    }
+
+    // A cabal's cogs (rank 3 to 1) and their equipment/boon, in the current language.
+    private RenderFragment Slots(CabalExport cabal) =>
+        @<ul class="saved-slots">
+            @foreach (var slot in cabal.Cogs.OrderByDescending(x => x.Rank))
+            {
+                <li>
+                    <span class="stars">@Stars(slot.Rank)</span>
+                    @CogLabel(slot.Cog)@(slot.Equipment is { } e ? " · " + EquipmentLabel(e) : null)
+                </li>
+            }
+        </ul>;
     private bool _nameRequired;                        // save requested without a name
     private bool _importError;
     private string? _importNotice;                     // what the last import did
@@ -793,6 +886,7 @@ else
         for (int i = 0; i < 3; i++) { _cogs[i] = resolved.Cogs[i]; _equipment[i] = resolved.Equipment[i]; }
         _loadNotice = resolved.Missing.Count == 0 ? null : L.Ui("library.missing", string.Join(", ", resolved.Missing));
         _libraryOpen = false;
+        _showcaseOpen = false;
         _nameRequired = false;
         Recompute();
         return true;

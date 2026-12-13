@@ -1,5 +1,6 @@
 @* Choice of a cabal to register: among "My cabals" (saved by the builder on this device, or in the
-   account), composed in the builder ("Compose…", new tab), or pasted (CabalPasteSheet: share code, text or JSON export). Legality
+   account) and the showcase (ready-made cabals of the card catalog), composed in the builder
+   ("Compose…", new tab), or pasted (CabalPasteSheet: share code, text or JSON export). Legality
    checked at once, with the builder's rules (the server checks it again at registration). *@
 @inject LocalizationService L
 @inject CatalogService Catalog
@@ -9,13 +10,27 @@
 <div class="tn-picker">
     <div class="tn-picker-head">
         <span class="tn-picker-title">@(Title ?? L.Ui("pairings.cabalN", Index + 1))@if (Required) { <span class="req" aria-hidden="true">*</span> }</span>
-        <select value="@SelectedSaved" @onchange="OnSavedChanged" disabled="@(Library.Cabals.Count == 0)"
+        @{ var showcase = Showcase(); }
+        <select value="@SelectedSaved" @onchange="OnSavedChanged" disabled="@(Library.Cabals.Count == 0 && showcase.Count == 0)"
                 aria-label="@L.Ui("pairings.register.fromLibrary")">
-            <option value="">@L.Ui(Library.Cabals.Count == 0 ? "pairings.register.libraryEmpty" : "pairings.register.fromLibrary")</option>
-            @for (var i = 0; i < Library.Cabals.Count; i++)
+            <option value="">@L.Ui(showcase.Count > 0 ? "pairings.register.choose"
+                : Library.Cabals.Count == 0 ? "pairings.register.libraryEmpty" : "pairings.register.fromLibrary")</option>
+            @if (showcase.Count > 0 && Library.Cabals.Count > 0)
             {
-                var saved = Library.Cabals[i].Cabal;
-                <option value="@i">@(IsLegal(saved) ? null : "⚠ ")@saved.Name@(saved.Faction is { } f ? " — " + L.FactionName(f.Code) : "")</option>
+                <optgroup label="@L.Ui("library.title")">@SavedOptions</optgroup>
+            }
+            else
+            {
+                @SavedOptions
+            }
+            @if (showcase.Count > 0)
+            {
+                <optgroup label="@L.Ui("showcase.title")">
+                    @foreach (var (id, offered) in showcase)
+                    {
+                        <option value="@(ShowcasePrefix + id)">@Option(offered)</option>
+                    }
+                </optgroup>
             }
         </select>
         <a class="btn small" href="@ComposeLink" target="_blank" rel="noopener" title="@L.Ui("pairings.register.compose.title")">
@@ -63,6 +78,35 @@
 
     private bool _pasting;
 
+    // Options: "My cabals" by their place in the list, the showcase by its ids (prefixed).
+    private const string ShowcasePrefix = "showcase:";
+
+    private RenderFragment SavedOptions => __builder =>
+    {
+        for (var i = 0; i < Library.Cabals.Count; i++)
+        {
+            <option value="@i">@Option(Library.Cabals[i].Cabal)</option>
+        }
+    };
+
+    private string Option(CabalExport cabal) =>
+        (IsLegal(cabal) ? "" : "⚠ ") + cabal.Name + (cabal.Faction is { } f ? " — " + L.FactionName(f.Code) : "");
+
+    // The showcase's published cabals (not the drafts an editor sees in the builder), made once per
+    // catalog and language (the same objects: their legality stays known).
+    private List<(string Id, CabalExport Cabal)> _showcase = new();
+    private (Olomoc.Models.Catalog?, string?) _showcaseOf;
+
+    private List<(string Id, CabalExport Cabal)> Showcase()
+    {
+        if (_showcaseOf != (Catalog.Catalog, L.Current))
+        {
+            _showcaseOf = (Catalog.Catalog, L.Current);
+            _showcase = Catalog.Showcase.Where(s => s.Published).Select(s => (s.Id, Catalog.ToCabal(s))).ToList();
+        }
+        return _showcase;
+    }
+
     protected override Task OnInitializedAsync()
     {
         Library.Changed += OnLibraryChanged;           // account cabals arriving after the display
@@ -92,23 +136,29 @@
 
     public void Dispose() => Library.Changed -= OnLibraryChanged;
 
-    // Chosen save: the one whose content is the displayed cabal (even after reading again).
+    // Chosen save (or cabal of the showcase): the one whose content is the displayed cabal (even after reading again).
     private string SelectedSaved
     {
         get
         {
+            if (Value is null) return "";
             for (var i = 0; i < Library.Cabals.Count; i++)
             {
                 var saved = Library.Cabals[i].Cabal;
-                if (Value is not null && saved.Name == Value.Name && CabalLibrary.SameCards(saved, Value)) return i.ToString();
+                if (saved.Name == Value.Name && CabalLibrary.SameCards(saved, Value)) return i.ToString();
             }
+            foreach (var (id, cabal) in Showcase())
+                if (cabal.Name == Value.Name && CabalLibrary.SameCards(cabal, Value)) return ShowcasePrefix + id;
             return "";
         }
     }
 
     private Task OnSavedChanged(ChangeEventArgs e)
     {
-        var cabal = int.TryParse(e.Value?.ToString(), out var i) && i < Library.Cabals.Count ? Library.Cabals[i].Cabal : null;
+        var value = e.Value?.ToString() ?? "";
+        var cabal = value.StartsWith(ShowcasePrefix)
+            ? Showcase().FirstOrDefault(s => s.Id == value[ShowcasePrefix.Length..]).Cabal
+            : int.TryParse(value, out var i) && i >= 0 && i < Library.Cabals.Count ? Library.Cabals[i].Cabal : null;
         return ValueChanged.InvokeAsync(cabal);
     }
 

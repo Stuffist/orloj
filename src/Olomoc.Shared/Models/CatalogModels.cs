@@ -117,6 +117,30 @@ public sealed class Catalog
     public List<Ministry> Ministries { get; init; } = new();
     public List<Cog> Cogs { get; init; } = new();
     public List<Equipment> Equipment { get; init; } = new();
+    /// <summary>Ready-made cabals shown to everyone (the showcase), chosen by the editors.</summary>
+    public List<ShowcaseCabal> Showcase { get; init; } = new();
+}
+
+/// <summary>
+/// A cabal of the showcase: ready-made, offered to everyone in the builder and wherever a cabal is
+/// chosen; changed in the card catalog editor only. Name and description in the language packs.
+/// </summary>
+public sealed class ShowcaseCabal
+{
+    public string Id { get; init; } = "";
+    public string? Faction { get; init; }
+    /// <summary>Its cogs (each one at the rank of its card) and their equipment/boon.</summary>
+    public List<ShowcaseSlot> Cogs { get; init; } = new();
+    /// <summary>Place in the showcase: smallest first.</summary>
+    public int Order { get; init; }
+    /// <summary>true: published; missing or false: draft, visible to editors and admins only.</summary>
+    public bool Published { get; init; }
+}
+
+public sealed class ShowcaseSlot
+{
+    public string Cog { get; init; } = "";
+    public string? Equipment { get; init; }
 }
 
 // ---- Faction reference (separate document) ----

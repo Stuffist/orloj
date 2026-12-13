@@ -42,6 +42,8 @@ public sealed class CardTexts
     public Dictionary<string, NamedText> Factions { get; init; } = new();
     public Dictionary<string, CogText> Cogs { get; init; } = new();
     public Dictionary<string, EquipmentText> Equipment { get; init; } = new();
+    /// <summary>Cabals of the showcase: name and description.</summary>
+    public Dictionary<string, NamedText> Showcase { get; init; } = new();
 }
 
 /// <summary>Resolved text; <see cref="IsFallback"/> if it comes from the reference language for lack of a translation.</summary>

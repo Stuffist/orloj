@@ -150,6 +150,19 @@ public sealed class LocalizationService
     public Localized EquipmentName(Equipment e) => Resolve(t => t.Equipment.GetValueOrDefault(e.Id)?.Name, e.Id);
     public Localized MinistryName(string code) => Resolve(t => t.Ministries.GetValueOrDefault(code)?.Name, code);
     public Localized FactionName(string code) => Resolve(t => t.Factions.GetValueOrDefault(code)?.Name, code);
+    public Localized ShowcaseName(ShowcaseCabal s) => Resolve(t => t.Showcase.GetValueOrDefault(s.Id)?.Name, s.Id);
+    public Localized ShowcaseDescription(ShowcaseCabal s) => Resolve(t => t.Showcase.GetValueOrDefault(s.Id)?.Description, "");
+
+    /// <summary>Texts of the showcase read again by the card catalog editor (languages already loaded).</summary>
+    public void UseShowcaseTexts(IReadOnlyDictionary<string, CardTexts> texts)
+    {
+        foreach (var (lang, cards) in _cards)
+        {
+            if (texts.GetValueOrDefault(lang) is not { } edited) continue;
+            cards.Showcase.Clear();
+            foreach (var (id, text) in edited.Showcase) cards.Showcase[id] = text;
+        }
+    }
 
     public Localized AbilityName(Cog cog, int i) => Resolve(t => At(t.Cogs.GetValueOrDefault(cog.Id)?.Abilities, i)?.Name, "");
     public Localized AbilityName(Equipment e, int i) => Resolve(t => At(t.Equipment.GetValueOrDefault(e.Id)?.Abilities, i)?.Name, "");

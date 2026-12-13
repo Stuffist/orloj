@@ -1,0 +1,75 @@
+@* Card catalog editor: a cabal of the showcase (identifier at creation only), its composition (pasted:
+   share code or link, text or JSON export; or brought from the builder), its place, and its name and
+   description in each language. Its legality shown at once; the server refuses to publish it illegal. *@
+@inject LocalizationService L
+@using Olomoc.Accounts
+@inject CatalogService Catalog
+
+<div class="admin-form">
+    <div class="admin-row">
+        <label class="field">
+            <span>@L.Ui("admin.id")</span>
+            <input @bind="Draft.Id" disabled="@(!Draft.IsNew)" maxlength="16" spellcheck="false" />
+        </label>
+        <label class="field small">
+            <span>@L.Ui("admin.showcase.order")</span>
+            <input type="number" min="0" max="@CatalogEditRules.MaxOrder" @bind="Draft.Order" />
+        </label>
+        <label class="field check admin-published">
+            <input type="checkbox" @bind="Draft.Published" /> @L.Ui("admin.published")
+        </label>
+    </div>
+
+    <fieldset class="admin-choices admin-showcase-cabal">
+        <legend>@L.Ui("admin.showcase.cabal")</legend>
+        @if (Draft.Cogs.All(c => c is null))
+        {
+            <p class="hint">@L.Ui("admin.showcase.empty")</p>
+        }
+        else
+        {
+            var cabal = Catalog.ToCabal(Draft.ToCabal());
+            <p>@if (Draft.Faction is { } f) { <span class="emblem-name"><Emblem Faction="@f" />@L.FactionName(f)</span> }</p>
+            <CabalSummary Cabal="cabal" ShowName="false" />
+            <LegalityStatus Cabal="cabal" />
+        }
+        <div>
+            <button type="button" class="btn small" @onclick="() => _pasting = true">@L.Ui("admin.showcase.paste")</button>
+        </div>
+    </fieldset>
+
+    <div class="admin-languages">
+        @foreach (var language in Api.Status.Languages)
+        {
+            var text = Draft.Texts.TryGetValue(language, out var t) ? t : Draft.Texts[language] = new();
+            <div class="admin-language">
+                <span class="admin-language-name">@LanguageName(language)</span>
+                <label class="field"><span>@L.Ui("admin.name")</span><input @bind="text.Name" maxlength="@CabalSyncRules.MaxNameLength" /></label>
+                <label class="field"><span>@L.Ui("admin.description")</span><textarea rows="3" @bind="text.Description" maxlength="@CatalogEditRules.MaxText"></textarea></label>
+            </div>
+        }
+    </div>
+</div>
+
+@if (_pasting)
+{
+    <CabalPasteSheet Title="@L.Ui("admin.showcase.paste")" UseLabel="@L.Ui("admin.showcase.use")" Id="showcase"
+                     OnUse="Use" OnClose="() => _pasting = false" />
+}
+
+@code {
+    [Parameter, EditorRequired] public ShowcaseDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public AdminCatalogApi Api { get; set; } = default!;
+
+    private bool _pasting;
+
+    protected override Task OnInitializedAsync() => Catalog.EnsureLoadedAsync();
+
+    private void Use(CabalExport cabal)
+    {
+        Draft.Use(Catalog.Resolve(cabal), cabal.Name, LocalizationService.ReferenceLanguage);
+        _pasting = false;
+    }
+
+    private string LanguageName(string code) => L.Languages.FirstOrDefault(l => l.Code == code)?.Name ?? code;
+}

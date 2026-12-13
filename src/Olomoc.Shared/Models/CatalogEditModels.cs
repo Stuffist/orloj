@@ -15,6 +15,9 @@ public sealed record EquipmentEdit(Equipment Equipment, Dictionary<string, Equip
 /// <summary>Faction: alignment and texts per language (name, description).</summary>
 public sealed record FactionEdit(Alignment Alignment, Dictionary<string, NamedText?> Texts);
 
+/// <summary>Cabal of the showcase and its texts per language (name, description; null: unchanged).</summary>
+public sealed record ShowcaseEdit(ShowcaseCabal Cabal, Dictionary<string, NamedText?> Texts, bool IsNew);
+
 public sealed record PublishedRequest(bool Published);
 
 /// <summary>Changed ("modified") or new ("new") entries per collection, and text languages.</summary>
@@ -82,6 +85,32 @@ public static partial class CatalogEditRules
             false, languages, referenceLanguage, edit.Texts.GetValueOrDefault(referenceLanguage)?.Name, problems);
         return problems;
     }
+
+    /// <summary>
+    /// A cabal of the showcase: its id (unique in the showcase), a known faction, 2 or 3 cogs and their
+    /// cards found in the catalog (drafts included: its legality is checked when it is published), its
+    /// name in the reference language.
+    /// </summary>
+    public static List<Problem> CheckShowcase(ShowcaseEdit edit, Catalog catalog, FactionReference factions, IReadOnlyList<string> languages,
+        string referenceLanguage)
+    {
+        var s = edit.Cabal;
+        var problems = new List<Problem>();
+        var exists = catalog.Showcase.Any(x => x.Id == s.Id);
+        if (!IdPattern().IsMatch(s.Id ?? "")) problems.Add(Problem.Of("id"));
+        else if (edit.IsNew && exists) problems.Add(Problem.Of("showcaseIdTaken", s.Id!));
+        else if (!edit.IsNew && !exists) problems.Add(Problem.Of("unknown", s.Id!));
+        if (s.Faction is null || factions.Factions.All(f => f.Code != s.Faction)) problems.Add(Problem.Of("factions"));
+        if (s.Cogs.Count is < 2 or > 3
+            || s.Cogs.Any(c => catalog.Cogs.All(x => x.Id != c.Cog) || c.Equipment is { } e && catalog.Equipment.All(x => x.Id != e)))
+            problems.Add(Problem.Of("showcaseCogs"));
+        if (s.Order is < 0 or > MaxOrder) problems.Add(Problem.Of("order", MaxOrder.ToString()));
+        CheckTexts(edit.Texts.ToDictionary(kv => kv.Key, kv => kv.Value is { } t ? new[] { t.Name, t.Description } : null),
+            edit.IsNew, languages, referenceLanguage, edit.Texts.GetValueOrDefault(referenceLanguage)?.Name, problems);
+        return problems;
+    }
+
+    public const int MaxOrder = 999;
 
     /// <summary>Texts of a cog, all fields together (empty: nothing to write in this language).</summary>
     public static string?[]? Strings(CogText? t) =>

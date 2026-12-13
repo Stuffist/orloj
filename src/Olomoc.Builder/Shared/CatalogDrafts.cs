@@ -247,3 +247,75 @@ public sealed class FactionDraft
         Name = AbilityDraft.NullIfEmpty(kv.Value.Name), Description = AbilityDraft.NullIfEmpty(kv.Value.Description),
     }));
 }
+
+/// <summary>
+/// Cabal of the showcase being edited: its composition (faction, cog and card per rank, read from a
+/// share code) and its name and description in each language.
+/// </summary>
+public sealed class ShowcaseDraft
+{
+    public string Id { get; set; } = "";
+    public bool IsNew { get; init; }
+    public bool Published { get; set; }
+    public int Order { get; set; }
+    public string? Faction { get; set; }
+    /// <summary>Per rank (1 to 3): the cog's and its card's ids.</summary>
+    public string?[] Cogs { get; set; } = new string?[3];
+    public string?[] Equipment { get; set; } = new string?[3];
+    public Dictionary<string, NamedTextDraft> Texts { get; set; } = new();
+
+    /// <summary>A new cabal, empty, at this place of the showcase.</summary>
+    public static ShowcaseDraft New(IReadOnlyList<string> languages, int order) => new()
+    {
+        IsNew = true, Order = order,
+        Texts = languages.ToDictionary(l => l, _ => new NamedTextDraft()),
+    };
+
+    public static ShowcaseDraft From(ShowcaseCabal s, IReadOnlyDictionary<string, CardTexts> texts, Catalog catalog)
+    {
+        var draft = new ShowcaseDraft
+        {
+            Id = s.Id, Published = s.Published, Order = s.Order, Faction = s.Faction,
+            Texts = texts.ToDictionary(kv => kv.Key, kv => new NamedTextDraft
+            {
+                Name = kv.Value.Showcase.GetValueOrDefault(s.Id)?.Name ?? "",
+                Description = kv.Value.Showcase.GetValueOrDefault(s.Id)?.Description ?? "",
+            }),
+        };
+        // Each cog at the slot of its rank, as in the builder; one not found at the first free slot.
+        foreach (var slot in s.Cogs)
+        {
+            var index = catalog.Cogs.FirstOrDefault(c => c.Id == slot.Cog)?.Rank - 1 ?? -1;
+            if (index is < 0 or > 2 || draft.Cogs[index] is not null) index = Array.IndexOf(draft.Cogs, null);
+            if (index < 0) break;
+            draft.Cogs[index] = slot.Cog;
+            draft.Equipment[index] = slot.Equipment;
+        }
+        return draft;
+    }
+
+    /// <summary>
+    /// Composition of a pasted cabal (cards found in the catalog, per rank); its name kept in the
+    /// reference language if there is none yet.
+    /// </summary>
+    public void Use(Olomoc.Services.ResolvedCabal cabal, string? name, string referenceLanguage)
+    {
+        Faction = cabal.Faction;
+        Cogs = cabal.Cogs.Select(c => c?.Id).ToArray();
+        Equipment = cabal.Equipment.Select(e => e?.Id).ToArray();
+        if (!string.IsNullOrWhiteSpace(name) && Texts.TryGetValue(referenceLanguage, out var reference) && reference.Name.Trim().Length == 0)
+            reference.Name = name.Trim();
+    }
+
+    public ShowcaseCabal ToCabal() => new()
+    {
+        Id = Id.Trim(), Faction = Faction, Order = Order, Published = Published,
+        Cogs = Enumerable.Range(0, 3).Where(i => Cogs[i] is not null)
+            .Select(i => new ShowcaseSlot { Cog = Cogs[i]!, Equipment = Equipment[i] }).ToList(),
+    };
+
+    public ShowcaseEdit ToEdit() => new(ToCabal(), Texts.ToDictionary(kv => kv.Key, kv => (NamedText?)new NamedText
+    {
+        Name = AbilityDraft.NullIfEmpty(kv.Value.Name), Description = AbilityDraft.NullIfEmpty(kv.Value.Description),
+    }), IsNew);
+}

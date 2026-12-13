@@ -8,9 +8,10 @@
 @inject LocalizationService L
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject CatalogService Catalog
 
-@* Card catalog editor (editors and admins): cogs, equipment and boons, factions; texts in each
-   language; publication (a new entry is a draft, visible to admins only); export of the complete
+@* Card catalog editor (editors and admins): cogs, equipment and boons, cabals of the showcase,
+   factions; texts in each language; publication (a new entry is a draft, visible to admins only); export of the complete
    JSON files, to commit back to the repository. *@
 
 @if (!L.Loaded || !Accounts.Loaded)
@@ -47,7 +48,10 @@ else
     {
         <div class="account-msg ok admin-message" role="status">
             <span>@message</span>
-            <button type="button" class="link-button" @onclick="ReloadSite">@L.Ui("admin.reloadSite")</button>
+            @if (_tab != "showcase")
+            {
+                <button type="button" class="link-button" @onclick="ReloadSite">@L.Ui("admin.reloadSite")</button>
+            }
         </div>
     }
 
@@ -89,6 +93,27 @@ else
                         var entry = x;
                         @ListItem("equipment", entry.Id, EquipmentName(entry.Id), L.Ui($"admin.kind.{entry.Kind}"), entry.Published,
                             () => _equipment = EquipmentDraft.From(entry, Api.Texts))
+                    }
+                </ul>
+            </section>
+            break;
+        case "showcase" when _showcase is { } showcase:
+            <section class="panel admin-editor">
+                @EditorHead(showcase.IsNew ? L.Ui("admin.newShowcase") : ShowcaseName(showcase.Id), "showcase", showcase.Id, showcase.IsNew)
+                <ShowcaseEditor Draft="showcase" Api="Api" />
+                @EditorActions("showcase", showcase.Id, showcase.IsNew, () => SaveAsync(Api.SaveShowcaseAsync(showcase.ToEdit()), showcase.Id))
+            </section>
+            break;
+        case "showcase":
+            <section class="panel">
+                @ListHead(L.Ui("admin.newShowcase"), () => _showcase = ShowcaseDraft.New(Api.Status.Languages, NextOrder()))
+                <p class="hint">@L.Ui("admin.showcase.help")</p>
+                <ul class="admin-list">
+                    @foreach (var x in Api.Catalog.Showcase.Where(x => Matches(x.Id, ShowcaseName(x.Id))).OrderBy(x => x.Order).ThenBy(x => ShowcaseName(x.Id)))
+                    {
+                        var entry = x;
+                        @ListItem("showcase", entry.Id, ShowcaseName(entry.Id), $"{(entry.Faction is { } f ? FactionName(f) : "—")} · {entry.Order}", entry.Published,
+                            () => _showcase = ShowcaseDraft.From(entry, Api.Texts, Api.Catalog))
                     }
                 </ul>
             </section>
@@ -161,6 +186,7 @@ else
     private string _tab = "cogs";
     private CogDraft? _cog;
     private EquipmentDraft? _equipment;
+    private ShowcaseDraft? _showcase;
     private readonly Dictionary<string, FactionDraft> _factions = new();
     private readonly Dictionary<string, IReadOnlyList<Problem>> _problems = new();
 
@@ -168,22 +194,46 @@ else
     [
         ("cogs", L.Ui("admin.tab.cogs", Api.Catalog.Cogs.Count)),
         ("equipment", L.Ui("admin.tab.equipment", Api.Catalog.Equipment.Count)),
+        ("showcase", L.Ui("admin.tab.showcase", Api.Catalog.Showcase.Count)),
         ("factions", L.Ui("admin.tab.factions")),
         ("export", L.Ui("admin.tab.export")),
     ];
 
+    // Opened from the builder ("Add to the showcase"): /builder/admin?tab=showcase&code=CODE&n=NAME.
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+    [SupplyParameterFromQuery(Name = "code")] public string? CodeParam { get; set; }
+    [SupplyParameterFromQuery(Name = "n")] public string? NameParam { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         Accounts.Changed += OnAccountChanged;
-        await Task.WhenAll(L.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync());
+        await Task.WhenAll(L.EnsureLoadedAsync(), Accounts.EnsureLoadedAsync(), Catalog.EnsureLoadedAsync());
         await LoadAsync();
+        if (_loaded && _loadError is null && TabParam is "showcase") OpenFromBuilder();
     }
+
+    // A new cabal of the showcase, composed in the builder; the address cleared (reloading: the list).
+    private void OpenFromBuilder()
+    {
+        _tab = "showcase";
+        if (CabalCode.TryRead(CodeParam, Catalog)?.Cabal is { } code)
+        {
+            _showcase = ShowcaseDraft.New(Api.Status.Languages, NextOrder());
+            _showcase.Use(Catalog.Resolve(CabalCode.ToCabal(code, Catalog, L)), NameParam, LocalizationService.ReferenceLanguage);
+        }
+        Nav.NavigateTo("builder/admin", replace: true);
+    }
+
+    // A new cabal goes after the others.
+    private int NextOrder() => Math.Min(CatalogEditRules.MaxOrder, Api.Catalog.Showcase.Select(s => s.Order + 10).DefaultIfEmpty(10).Max());
 
     private async Task LoadAsync()
     {
         if (Accounts.Current is not { CanEdit: true }) return;
         var problems = await Api.LoadAsync();
         _loadError = problems.Count > 0 ? Describe(problems) : null;
+        // The showcase seen at once by the builder and the cabal pickers (not the cards: ReloadSite).
+        if (problems.Count == 0) Catalog.UseShowcase(Api.Catalog, Api.Texts);
         _factions.Clear();
         _loaded = true;
     }
@@ -193,6 +243,7 @@ else
         _tab = tab;
         _cog = null;
         _equipment = null;
+        _showcase = null;
         _problems.Clear();
     }
 
@@ -325,11 +376,13 @@ else
     private string CogName(string id) => Name(t => t.Cogs.GetValueOrDefault(id)?.Name) ?? id;
     private string EquipmentName(string id) => Name(t => t.Equipment.GetValueOrDefault(id)?.Name) ?? id;
     private string FactionName(string code) => Name(t => t.Factions.GetValueOrDefault(code)?.Name) ?? code;
+    private string ShowcaseName(string id) => Name(t => t.Showcase.GetValueOrDefault(id)?.Name) ?? id;
 
     private string Label(string collection, string key) => collection switch
     {
         "cogs" => CogName(key),
         "equipment" => EquipmentName(key),
+        "showcase" => ShowcaseName(key),
         _ => FactionName(key),
     };
 

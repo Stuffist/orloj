@@ -39,13 +39,16 @@ public sealed class AdminCatalogApi(ApiClient api, HttpClient http)
         catch (HttpRequestException) { return [Problem.Of("network")]; }
     }
 
-    /// <summary>"new", "modified" or null for an entry of a collection (cogs, equipment, factions).</summary>
+    /// <summary>"new", "modified" or null for an entry of a collection (cogs, equipment, showcase, factions).</summary>
     public string? StatusOf(string collection, string key) => Status.Entries.GetValueOrDefault(collection)?.GetValueOrDefault(key);
 
     public Task<ApiResult<bool>> SaveCogAsync(CogEdit edit) => SendAsync<bool>(HttpMethod.Put, $"cogs/{Uri.EscapeDataString(edit.Cog.Id)}", edit);
 
     public Task<ApiResult<bool>> SaveEquipmentAsync(EquipmentEdit edit) =>
         SendAsync<bool>(HttpMethod.Put, $"equipment/{Uri.EscapeDataString(edit.Equipment.Id)}", edit);
+
+    public Task<ApiResult<bool>> SaveShowcaseAsync(ShowcaseEdit edit) =>
+        SendAsync<bool>(HttpMethod.Put, $"showcase/{Uri.EscapeDataString(edit.Cabal.Id)}", edit);
 
     public Task<ApiResult<bool>> SaveFactionAsync(string code, FactionEdit edit) => SendAsync<bool>(HttpMethod.Put, $"factions/{code}", edit);
 
